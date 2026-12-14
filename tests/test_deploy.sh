@@ -25,13 +25,13 @@ assert_unchanged_run
 pass "second run changes nothing"
 
 sleep 15
-for container in beszel beszel-agent dozzle; do
+for container in beszel beszel-agent dozzle udemy-studio; do
   [ "$(vm "docker inspect -f '{{.State.Running}} {{.RestartCount}}' $container")" = "true 0" ] || fail "$container is not running steadily"
 done
 pass "containers running"
 vm 'docker ps -a --format {{.Names}}' | grep -qx cloudflared && fail "skipped app was deployed"
 pass "skipped app not deployed"
-for port in 8090 8080; do
+for port in 8090 8080 8765; do
   listeners="$(vm "ss -Hltn 'sport = :$port'" | awk '{print $4}')"
   [ "$listeners" = "$VM_IP:$port" ] || fail "port $port listens on '$listeners'"
 done

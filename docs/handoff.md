@@ -19,8 +19,8 @@ Server đã được quản lý bằng code. Chỉ còn vài việc kiểm tra v
 
 | Thứ | Trạng thái |
 |---|---|
-| Apps | Beszel, `cloudflared`, Dozzle (chỉ Tailscale) |
-| Domain | `beszel.kimanlab.online`, đăng nhập Google |
+| Apps | Beszel, `cloudflared`, Dozzle (chỉ Tailscale), Udemy Studio |
+| Domain | `beszel.kimanlab.online`, `studio.kimanlab.online`, đăng nhập Google |
 | Tunnel | `homeserver-iac` |
 | Backup | R2, hằng ngày 03:00; đã backup và restore thử đạt |
 | Firewall | `ufw` bật: cho giao diện Tailscale và SSH từ LAN |

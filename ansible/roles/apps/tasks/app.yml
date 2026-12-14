@@ -26,6 +26,10 @@
   ansible.builtin.include_tasks: dozzle-users.yml
   when: app.name == 'dozzle'
 
+- name: Create the Udemy Studio directories
+  ansible.builtin.include_tasks: udemy-studio-directories.yml
+  when: app.name == 'udemy-studio'
+
 - name: "Start {{ app.name }}"
   community.docker.docker_compose_v2:
     project_src: "{{ apps_dir }}/{{ app.name }}"

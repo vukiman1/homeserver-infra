@@ -1,0 +1,11 @@
+---
+# The container runs as uid 1000, and Docker would create missing bind mounts as root.
+- name: Create the Udemy Studio directories
+  ansible.builtin.file:
+    path: "{{ apps_dir }}/udemy-studio/{{ item }}"
+    state: directory
+    owner: "1000"
+    group: "1000"
+    mode: "0755"
+  loop: [library, data]
+  become: true
