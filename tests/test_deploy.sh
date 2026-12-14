@@ -36,6 +36,17 @@ for port in 8090 8080 8765; do
   [ "$listeners" = "$VM_IP:$port" ] || fail "port $port listens on '$listeners'"
 done
 pass "ports bound to the bind IP only"
+
+reach_from_outside() { curl -s -o /dev/null --max-time 5 "http://$VM_IP:8765/"; }
+vm "curl -s -o /dev/null --max-time 5 http://$VM_IP:8765/" || fail "the machine itself cannot reach a published port"
+reach_from_outside && fail "a machine outside the VPN reaches a published port"
+vm 'sudo iptables -F DOCKER-USER'
+reach_from_outside || fail "the port is closed even without the rule, so the check above proves nothing"
+vm 'sudo systemctl restart restrict-published-ports && sudo systemctl restart docker'
+sleep 15
+vm "curl -s -o /dev/null --max-time 5 http://$VM_IP:8765/" || fail "udemy-studio did not come back after a Docker restart"
+reach_from_outside && fail "the rule is lost when Docker restarts"
+pass "published ports refuse machines outside the VPN"
 for file in apps/beszel/.env apps/dozzle/.env apps/dozzle/data/users.yml; do
   [ "$(vm "sudo stat -c %a $file")" = 600 ] || fail "$file is not mode 600"
 done

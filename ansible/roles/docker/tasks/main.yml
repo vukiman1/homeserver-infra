@@ -54,6 +54,31 @@
   become: true
   notify: Restart docker
 
+- name: Install the rule that limits published ports to the VPN
+  ansible.builtin.template:
+    src: restrict-published-ports.j2
+    dest: /usr/local/sbin/restrict-published-ports
+    mode: "0755"
+  become: true
+  notify: Apply the published ports rule
+
+- name: Install the unit that applies the rule at boot
+  ansible.builtin.copy:
+    src: restrict-published-ports.service
+    dest: /etc/systemd/system/restrict-published-ports.service
+    mode: "0644"
+  become: true
+  notify: Apply the published ports rule
+
+- name: Limit published ports to the VPN
+  ansible.builtin.systemd_service:
+    name: restrict-published-ports
+    state: started
+    enabled: true
+    daemon_reload: true
+  become: true
+  when: not ansible_check_mode
+
 - name: Start Docker at boot
   ansible.builtin.systemd_service:
     name: docker

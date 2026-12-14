@@ -1,0 +1,8 @@
+#!/bin/sh
+# Docker forwards published ports before ufw sees them, so without this rule the LAN could reach them too.
+exec iptables-restore --noflush <<'RULES'
+*filter
+:DOCKER-USER - [0:0]
+-A DOCKER-USER ! -i {{ vpn_interface }} -m conntrack --ctstate NEW --ctorigdst {{ bind_ip }} -j DROP
+COMMIT
+RULES
