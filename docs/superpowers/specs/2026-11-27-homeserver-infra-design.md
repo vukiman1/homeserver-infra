@@ -117,7 +117,7 @@ apps:
 - Thử toàn bộ Ansible trên VM Ubuntu trắng ở MacBook, không dùng tunnel, state hay repo backup thật.
 - Tunnel tạo tay chưa có hostname nào, nên thay tunnel không gây gián đoạn.
 - Server là laptop, có sẵn màn hình và bàn phím. Chủ máy chọn làm bước `firewall` và reboot từ xa, chấp nhận khả năng mất kết nối tới khi ra tận máy. Trước đó phải kiểm tra `tailscaled` và `ssh` tự chạy khi khởi động, key Tailscale không sắp hết hạn, Wi-Fi tự kết nối.
-- Access chỉ đăng nhập bằng Google (cấu hình tay trên dashboard, OpenTofu chỉ tham chiếu), giới hạn theo email được phép. Beszel qua hostname public chỉ dành cho trình duyệt; agent đi đường nội bộ.
+- Access đăng nhập bằng Google hoặc mã gửi qua email (cấu hình tay trên dashboard, OpenTofu chỉ tham chiếu), giới hạn theo email được phép. Beszel qua hostname public chỉ dành cho trình duyệt; agent đi đường nội bộ.
 
 ## Giám sát
 
