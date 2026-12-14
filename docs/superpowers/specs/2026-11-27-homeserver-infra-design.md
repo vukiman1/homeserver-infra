@@ -90,7 +90,7 @@ apps:
 | `firewall` | `ufw`: chặn vào mặc định, cho `tailscale0`, SSH từ LAN |
 | `apps` | chép compose, render `.env`, `docker compose up` theo `apps.yaml` |
 | `backup` | `restic`, systemd service và timer |
-| `thermal` | script và timer log nhiệt độ hiện có |
+| `thermal` | script và timer log nhiệt độ hiện có; giới hạn CPU, quạt và mức sạc pin mỗi lần bật máy |
 
 - Giữ nguyên đường dẫn `~/apps/<name>` để tiếp quản dữ liệu Beszel.
 - `firewall`: hẹn giờ tự tắt `ufw`, mở kết nối SSH mới, thành công mới huỷ hẹn giờ.
