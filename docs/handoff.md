@@ -55,6 +55,7 @@ Thêm app: tạo `apps/<name>/compose.yaml` (ghim phiên bản, network `tunnel`
 
 - Khoá `~/.config/sops/age/keys.txt` mất là không giải mã được secrets; lộ thì phải đổi toàn bộ token và mật khẩu.
 - Không dùng `restore_first=true` trên server đang có dữ liệu.
+- Video của Udemy Studio không được backup vì quá nặng, chỉ có database và phụ đề. Mất ổ đĩa là phải tải lại video.
 - `make check` chỉ cho thấy thay đổi file, không báo trước container bị tạo lại.
 - Route của tunnel không xoá được bằng OpenTofu.
 - SSH qua Tailscale thỉnh thoảng đòi xác thực trên trình duyệt (check mode).

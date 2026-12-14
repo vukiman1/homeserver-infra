@@ -16,6 +16,8 @@ apps:
 
   - name: udemy-studio
     data: [data]
+    data_files: ["library/*.srt"]
+    backup: pause
     expose:
       hostname: studio.kimanlab.online
       service: udemy-studio:8765

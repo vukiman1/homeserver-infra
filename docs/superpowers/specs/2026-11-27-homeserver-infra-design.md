@@ -106,7 +106,8 @@ apps:
 
 - `restic` lên R2, hằng ngày lúc 03:00. Giữ 7 bản ngày, 4 bản tuần, 6 bản tháng.
 - Dữ liệu: thư mục dữ liệu trong `~/apps` và `/var/log/thermal.csv`.
-- Để dữ liệu nhất quán, container có dữ liệu được dừng trong lúc backup. App có database sau này phải dump trước.
+- Để dữ liệu nhất quán, container có dữ liệu được dừng trong lúc backup. App chạy job dài khai báo `backup: pause` để chỉ bị tạm đóng băng, job không mất.
+- `data_files` backup thêm từng file theo mẫu, ví dụ phụ đề trong thư viện video. Khi restore, các file này được chép vào chỗ cũ, không thay cả thư mục.
 - Khoá R2 trên server chỉ có quyền với bucket backup. Rủi ro chấp nhận: ai chiếm được server có thể xoá backup.
 - `make restore` khôi phục vào thư mục tạm. `make restore APPLY=1 [SNAPSHOT=<id>]` ghi đè dữ liệu thật: hỏi xác nhận, dừng container, restore, khởi động lại. (tôi tự quyết)
 - Máy mới: restore chạy trước khi app khởi động lần đầu, timer backup chỉ bật sau khi restore xong hoặc được xác nhận bắt đầu mới. (tôi tự quyết)

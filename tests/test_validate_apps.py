@@ -99,9 +99,15 @@ def test_missing_compose_file_is_rejected(tmp_path):
     assert "ghost" in " ".join(validate(write_apps(tmp_path, {"name": "ghost"})))
 
 
+@pytest.mark.parametrize("backup", ["Pause", "", None, True])
+def test_backup_value_must_be_exact(tmp_path, backup):
+    assert validate(write_apps(tmp_path, {**app_entry(tmp_path), "backup": backup}))
+
+
+@pytest.mark.parametrize("key", ["data", "data_files"])
 @pytest.mark.parametrize("path", ["/etc", "../other"])
-def test_data_path_outside_app_directory_is_rejected(tmp_path, path):
-    entry = {**app_entry(tmp_path), "data": [path]}
+def test_data_path_outside_app_directory_is_rejected(tmp_path, key, path):
+    entry = {**app_entry(tmp_path), key: [path]}
     assert validate(write_apps(tmp_path, entry))
 
 

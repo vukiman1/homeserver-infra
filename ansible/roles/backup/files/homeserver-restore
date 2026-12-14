@@ -21,9 +21,11 @@ if ! restic restore "$snapshot" --tag "$SNAPSHOT_TAG" --target "$staging"; then
   echo "no usable snapshot '$snapshot' in the repository; live data is untouched" >&2
   exit 1
 fi
+found=0
 for path in "${DATA_PATHS[@]}"; do
-  [ -e "$staging$path" ] || { echo "no usable snapshot: $path is not in it; live data is untouched" >&2; exit 1; }
+  if [ -e "$staging$path" ]; then found=$((found + 1)); else echo "not in this snapshot, left as it is: $path"; fi
 done
+[ "$found" -gt 0 ] || { echo "no usable snapshot: it holds no declared data; live data is untouched" >&2; exit 1; }
 
 if [ "$apply" = false ]; then
   echo "restored to $staging"
@@ -33,13 +35,16 @@ fi
 trap start_stopped_apps EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-stop_data_apps
+stop_apps "${STOPPED_FOR_BACKUP[@]}" "${PAUSED_FOR_BACKUP[@]}"
 suffix="pre-restore-$(date +%Y%m%d-%H%M%S)"
 for path in "${DATA_PATHS[@]}" "${OPTIONAL_PATHS[@]}"; do
   [ -e "$staging$path" ] || continue
   mkdir -p "$(dirname "$path")"
   [ ! -e "$path" ] || mv "$path" "$path.$suffix"
   mv "$staging$path" "$path"
+done
+for pattern in "${DATA_FILE_PATTERNS[@]}"; do
+  (cd "$staging$APPS_DIR" && find . -path "./$pattern" -type f -print0 | xargs -0 -r cp -a --parents -t "$APPS_DIR")
 done
 mkdir -p "$(dirname "$BACKUP_MARKER")"
 touch "$BACKUP_MARKER"
