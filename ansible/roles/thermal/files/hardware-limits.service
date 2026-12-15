@@ -1,0 +1,10 @@
+[Unit]
+Description=Limit CPU speed and battery charge, and use the cool fan profile
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/apply-hardware-limits
+
+[Install]
+WantedBy=multi-user.target

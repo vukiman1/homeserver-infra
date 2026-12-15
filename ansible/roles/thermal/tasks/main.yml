@@ -15,13 +15,33 @@
   become: true
   notify: Reload systemd for thermal
 
+- name: Install the hardware limits
+  ansible.builtin.copy:
+    src: apply-hardware-limits
+    dest: /usr/local/sbin/apply-hardware-limits
+    mode: "0755"
+  become: true
+  notify: Apply the hardware limits
+
+- name: Install the unit that applies the limits at boot
+  ansible.builtin.copy:
+    src: hardware-limits.service
+    dest: /etc/systemd/system/hardware-limits.service
+    mode: "0644"
+  become: true
+  notify: Apply the hardware limits
+
 - name: Read the available hardware sensors
   ansible.builtin.shell: cat /sys/class/hwmon/hwmon*/name 2>/dev/null || true
   register: thermal_sensors
   changed_when: false
   check_mode: false
 
-- name: Reload systemd before enabling the timer
+- name: Recognise the laptop by its sensors
+  ansible.builtin.set_fact:
+    thermal_is_laptop: "{{ ['coretemp', 'dell_smm'] is subset(thermal_sensors.stdout_lines) }}"
+
+- name: Reload systemd before enabling the units
   ansible.builtin.meta: flush_handlers
 
 - name: Log temperatures on machines with the expected sensors
@@ -30,4 +50,13 @@
     state: started
     enabled: true
   become: true
-  when: "['coretemp', 'dell_smm'] is subset(thermal_sensors.stdout_lines)"
+  when: thermal_is_laptop
+
+- name: Apply the hardware limits at boot
+  ansible.builtin.systemd_service:
+    name: hardware-limits
+    state: started
+    enabled: true
+    daemon_reload: true
+  become: true
+  when: thermal_is_laptop and not ansible_check_mode

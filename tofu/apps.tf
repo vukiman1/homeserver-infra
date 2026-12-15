@@ -1,6 +1,6 @@
 locals {
   zone_name     = "kimanlab.online"
-  app_keys      = ["name", "data", "env", "expose"]
+  app_keys      = ["name", "data", "data_files", "backup", "env", "expose"]
   expose_keys   = ["hostname", "service", "access"]
   access_values = ["private", "public"]
 

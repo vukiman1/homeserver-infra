@@ -1,6 +1,11 @@
 APPS_DIR={{ apps_dir | quote }}
-DATA_APPS=(
-{% for app in selected_apps if app.data | default([]) %}
+STOPPED_FOR_BACKUP=(
+{% for app in selected_apps if app.data | default([]) and app.backup | default('stop') == 'stop' %}
+  {{ app.name | quote }}
+{% endfor %}
+)
+PAUSED_FOR_BACKUP=(
+{% for app in selected_apps if app.data | default([]) and app.backup | default('stop') == 'pause' %}
   {{ app.name | quote }}
 {% endfor %}
 )
@@ -8,6 +13,14 @@ DATA_PATHS=(
 {% for app in selected_apps %}
 {% for path in app.data | default([]) %}
   {{ (apps_dir ~ '/' ~ app.name ~ '/' ~ path) | quote }}
+{% endfor %}
+{% endfor %}
+)
+# Relative to APPS_DIR. A * also matches subdirectories.
+DATA_FILE_PATTERNS=(
+{% for app in selected_apps %}
+{% for pattern in app.data_files | default([]) %}
+  {{ (app.name ~ '/' ~ pattern) | quote }}
 {% endfor %}
 {% endfor %}
 )

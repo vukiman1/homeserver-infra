@@ -24,7 +24,7 @@ expected="$(source_vm 'sudo sha256sum apps/dozzle/data/canary' | cut -d' ' -f1)"
 play -e restore_first=true >"$LOG" 2>&1 || { tail -30 "$LOG"; fail "rebuild"; }
 [ "$(vm 'sudo sha256sum apps/dozzle/data/canary' | cut -d' ' -f1)" = "$expected" ] || fail "restored data differs"
 sleep 15
-for container in beszel beszel-agent dozzle; do
+for container in beszel beszel-agent dozzle udemy-studio; do
   [ "$(vm "docker inspect -f '{{.State.Running}} {{.RestartCount}}' $container")" = "true 0" ] || fail "$container is not running steadily"
 done
 [ "$(vm 'systemctl is-enabled homeserver-backup.timer')" = enabled ] || fail "backup timer not enabled after restore"

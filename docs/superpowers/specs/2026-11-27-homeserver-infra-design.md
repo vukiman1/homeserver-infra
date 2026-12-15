@@ -90,7 +90,7 @@ apps:
 | `firewall` | `ufw`: chặn vào mặc định, cho `tailscale0`, SSH từ LAN |
 | `apps` | chép compose, render `.env`, `docker compose up` theo `apps.yaml` |
 | `backup` | `restic`, systemd service và timer |
-| `thermal` | script và timer log nhiệt độ hiện có |
+| `thermal` | script và timer log nhiệt độ hiện có; giới hạn CPU, quạt và mức sạc pin mỗi lần bật máy |
 
 - Giữ nguyên đường dẫn `~/apps/<name>` để tiếp quản dữ liệu Beszel.
 - `firewall`: hẹn giờ tự tắt `ufw`, mở kết nối SSH mới, thành công mới huỷ hẹn giờ.
@@ -106,7 +106,8 @@ apps:
 
 - `restic` lên R2, hằng ngày lúc 03:00. Giữ 7 bản ngày, 4 bản tuần, 6 bản tháng.
 - Dữ liệu: thư mục dữ liệu trong `~/apps` và `/var/log/thermal.csv`.
-- Để dữ liệu nhất quán, container có dữ liệu được dừng trong lúc backup. App có database sau này phải dump trước.
+- Để dữ liệu nhất quán, container có dữ liệu được dừng trong lúc backup. App chạy job dài khai báo `backup: pause` để chỉ bị tạm đóng băng, job không mất.
+- `data_files` backup thêm từng file theo mẫu, ví dụ phụ đề trong thư viện video. Khi restore, các file này được chép vào chỗ cũ, không thay cả thư mục.
 - Khoá R2 trên server chỉ có quyền với bucket backup. Rủi ro chấp nhận: ai chiếm được server có thể xoá backup.
 - `make restore` khôi phục vào thư mục tạm. `make restore APPLY=1 [SNAPSHOT=<id>]` ghi đè dữ liệu thật: hỏi xác nhận, dừng container, restore, khởi động lại. (tôi tự quyết)
 - Máy mới: restore chạy trước khi app khởi động lần đầu, timer backup chỉ bật sau khi restore xong hoặc được xác nhận bắt đầu mới. (tôi tự quyết)
@@ -117,7 +118,7 @@ apps:
 - Thử toàn bộ Ansible trên VM Ubuntu trắng ở MacBook, không dùng tunnel, state hay repo backup thật.
 - Tunnel tạo tay chưa có hostname nào, nên thay tunnel không gây gián đoạn.
 - Server là laptop, có sẵn màn hình và bàn phím. Chủ máy chọn làm bước `firewall` và reboot từ xa, chấp nhận khả năng mất kết nối tới khi ra tận máy. Trước đó phải kiểm tra `tailscaled` và `ssh` tự chạy khi khởi động, key Tailscale không sắp hết hạn, Wi-Fi tự kết nối.
-- Access chỉ đăng nhập bằng Google (cấu hình tay trên dashboard, OpenTofu chỉ tham chiếu), giới hạn theo email được phép. Beszel qua hostname public chỉ dành cho trình duyệt; agent đi đường nội bộ.
+- Access đăng nhập bằng Google hoặc mã gửi qua email (cấu hình tay trên dashboard, OpenTofu chỉ tham chiếu), giới hạn theo email được phép. Beszel qua hostname public chỉ dành cho trình duyệt; agent đi đường nội bộ.
 
 ## Giám sát
 

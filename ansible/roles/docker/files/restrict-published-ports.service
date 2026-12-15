@@ -1,0 +1,11 @@
+[Unit]
+Description=Accept connections to published container ports only from the VPN
+Before=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/restrict-published-ports
+
+[Install]
+WantedBy=docker.service

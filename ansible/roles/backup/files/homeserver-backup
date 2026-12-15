@@ -5,7 +5,9 @@ set -euo pipefail
 
 report_and_recover() {
   local status=$?
+  unpause_apps || status=1
   start_stopped_apps || status=1
+  rm -f "$data_files"
   local url="$HEALTHCHECKS_BACKUP_URL"
   [ "$status" -eq 0 ] || url="$url/fail"
   curl -fsS -m 10 --retry 3 -o /dev/null "$url" || echo "could not report to Healthchecks" >&2
@@ -13,21 +15,30 @@ report_and_recover() {
 }
 
 lock_backup_data
+data_files="$(mktemp)"
 trap report_and_recover EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+unpause_apps
 recover_interrupted_apps
 RECORD_STOPPED_APPS=true
 
+paths=()
+missing=()
 for path in "${DATA_PATHS[@]}"; do
-  [ -e "$path" ] || { echo "declared data path is missing: $path" >&2; exit 1; }
+  if [ -e "$path" ]; then paths+=("$path"); else missing+=("$path"); fi
 done
-paths=("${DATA_PATHS[@]}")
 for path in "${OPTIONAL_PATHS[@]}"; do
   [ ! -e "$path" ] || paths+=("$path")
 done
 
-stop_data_apps
-restic backup --tag "$SNAPSHOT_TAG" "${paths[@]}"
+stop_apps "${STOPPED_FOR_BACKUP[@]}"
+pause_apps
+for pattern in "${DATA_FILE_PATTERNS[@]}"; do
+  find "$APPS_DIR" -path "$APPS_DIR/$pattern" -type f -print0 >>"$data_files"
+done
+restic backup --tag "$SNAPSHOT_TAG" --files-from-raw "$data_files" "${paths[@]}"
+unpause_apps
 start_stopped_apps
 restic forget --tag "$SNAPSHOT_TAG" --group-by host --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
+[ "${#missing[@]}" -eq 0 ] || { echo "backed up everything except missing paths: ${missing[*]}" >&2; exit 1; }

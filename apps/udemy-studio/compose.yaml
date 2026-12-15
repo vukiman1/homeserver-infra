@@ -1,0 +1,21 @@
+services:
+  udemy-studio:
+    image: ghcr.io/vukiman1/udemy-studio:sha-c850926
+    container_name: udemy-studio
+    restart: unless-stopped
+    # Encoding saturates every core for hours, so the other containers get the CPU first.
+    cpu_shares: 256
+    ports:
+      - "${BIND_IP}:8765:8765"
+    environment:
+      UDEMY_STUDIO_PUBLIC_HOST: homeserver,studio.kimanlab.online
+    volumes:
+      - ./library:/library
+      - ./data:/data
+    networks:
+      - default
+      - tunnel
+
+networks:
+  tunnel:
+    external: true
