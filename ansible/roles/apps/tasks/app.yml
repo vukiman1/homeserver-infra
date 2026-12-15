@@ -22,10 +22,6 @@
     mode: "0600"
   no_log: true
 
-- name: Write the Dozzle login
-  ansible.builtin.include_tasks: dozzle-users.yml
-  when: app.name == 'dozzle'
-
 - name: Create the Udemy Studio directories
   ansible.builtin.include_tasks: udemy-studio-directories.yml
   when: app.name == 'udemy-studio'
@@ -34,5 +30,4 @@
   community.docker.docker_compose_v2:
     project_src: "{{ apps_dir }}/{{ app.name }}"
     state: present
-    recreate: "{{ 'always' if app.name == 'dozzle' and apps_dozzle_users is changed else 'auto' }}"
   when: not ansible_check_mode
