@@ -30,7 +30,7 @@ Server đã được quản lý bằng code. Chỉ còn vài việc kiểm tra v
 ## Còn lại
 
 - [ ] Xoá tunnel cũ `homeserver` trên Cloudflare (chủ máy tự làm).
-- [ ] Thử SSH từ LAN: `ssh kiman@192.168.31.110`.
+- [ ] Thử SSH từ LAN tới IP của server trong mạng nhà (hiện là `192.168.1.38`, router cấp tự động).
 - [ ] Thử cảnh báo Healthchecks bằng cách tạm dừng heartbeat.
 - [ ] Đặt cảnh báo trong Beszel.
 - [ ] Merge PR #1.
