@@ -7,6 +7,8 @@ services:
       - "${BIND_IP}:8090:8090"
     environment:
       APP_URL: https://beszel.kimanlab.online
+      TRUSTED_AUTH_HEADER: Cf-Access-Authenticated-User-Email
+      TRUSTED_PROXY_IPS: ${TUNNEL_SUBNET:?}
     volumes:
       - ./beszel_data:/beszel_data
       - ./beszel_socket:/beszel_socket

@@ -123,7 +123,7 @@ apps:
 ## Giám sát
 
 - Beszel: tài nguyên, nhiệt độ, container. Cảnh báo cấu hình trong giao diện.
-- Dozzle: xem log, chỉ qua Tailscale, bật đăng nhập.
+- Dozzle: xem log, chỉ qua `dozzle.kimanlab.online`, đăng nhập bằng Cloudflare Access (header `Cf-Access-Authenticated-User-Email`).
 - Healthchecks.io: ping mỗi 5 phút để biết máy chết, và ping riêng cho backup thành công hoặc lỗi.
 
 ## CI và cập nhật

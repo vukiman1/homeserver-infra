@@ -2,6 +2,7 @@
 - name: Create the shared tunnel network
   community.docker.docker_network:
     name: tunnel
+  register: apps_tunnel_network
 
 - name: Deploy each app
   ansible.builtin.include_tasks: app.yml

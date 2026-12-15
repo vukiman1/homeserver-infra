@@ -12,7 +12,10 @@ apps:
 
   - name: dozzle
     data: [data]
-    env: [DOZZLE_PASSWORD_HASH]
+    expose:
+      hostname: dozzle.kimanlab.online
+      service: dozzle:8080
+      access: private
 
   - name: udemy-studio
     data: [data]
