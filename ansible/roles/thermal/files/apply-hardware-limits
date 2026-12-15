@@ -1,0 +1,22 @@
+#!/bin/sh
+CPU_MAX_PERCENT=75
+FAN_PROFILE=cool
+CHARGE_START_PERCENT=75
+CHARGE_STOP_PERCENT=80
+
+battery=/sys/class/power_supply/BAT0
+failed=0
+
+apply() {
+  if ! echo "$2" > "$1"; then
+    echo "could not set $1 to $2" >&2
+    failed=1
+  fi
+}
+
+apply /sys/devices/system/cpu/intel_pstate/max_perf_pct "$CPU_MAX_PERCENT"
+apply /sys/firmware/acpi/platform_profile "$FAN_PROFILE"
+apply "$battery/charge_control_start_threshold" "$CHARGE_START_PERCENT"
+apply "$battery/charge_control_end_threshold" "$CHARGE_STOP_PERCENT"
+apply "$battery/charge_types" Custom
+exit "$failed"

@@ -1,12 +1,13 @@
-# the Google OAuth client is configured by hand in the dashboard
+# the login methods are configured by hand in the dashboard
 data "cloudflare_zero_trust_access_identity_providers" "configured" {
   account_id = var.account_id
 }
 
 locals {
-  google_login_ids = [
-    for provider in data.cloudflare_zero_trust_access_identity_providers.configured.result : provider.id
-    if provider.type == "google"
+  login_method_types = ["google", "onetimepin"]
+  login_methods = [
+    for provider in data.cloudflare_zero_trust_access_identity_providers.configured.result : provider
+    if contains(local.login_method_types, provider.type)
   ]
 }
 
@@ -27,14 +28,14 @@ resource "cloudflare_zero_trust_access_application" "app" {
   domain                    = each.value.hostname
   type                      = "self_hosted"
   session_duration          = "24h"
-  allowed_idps              = local.google_login_ids
-  auto_redirect_to_identity = true
+  allowed_idps              = local.login_methods[*].id
+  auto_redirect_to_identity = false
   policies                  = [{ id = cloudflare_zero_trust_access_policy.allowed_emails[0].id, precedence = 1 }]
 
   lifecycle {
     precondition {
-      condition     = length(local.google_login_ids) == 1
-      error_message = "Exactly one Google login method must be configured in Cloudflare Zero Trust."
+      condition     = sort(local.login_methods[*].type) == sort(local.login_method_types)
+      error_message = "Google and One-time PIN must each be configured exactly once in Cloudflare Zero Trust."
     }
   }
 

@@ -5,4 +5,5 @@ set -euo pipefail
 . /usr/local/lib/homeserver/backup-common.sh
 
 lock_backup_data
+unpause_apps
 recover_interrupted_apps

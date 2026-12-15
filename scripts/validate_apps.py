@@ -4,9 +4,10 @@ from pathlib import Path, PurePosixPath
 
 import yaml
 
-APP_KEYS = frozenset({"name", "data", "env", "expose"})
+APP_KEYS = frozenset({"name", "data", "data_files", "backup", "env", "expose"})
 EXPOSE_KEYS = frozenset({"hostname", "service", "access"})
 ACCESS_VALUES = ("private", "public")
+BACKUP_VALUES = ("stop", "pause")
 TUNNEL_NETWORK = "tunnel"
 ZONE = "kimanlab.online"
 BIND_IP = "${BIND_IP}"
@@ -71,12 +72,14 @@ def validate_app(root: Path, app: dict) -> list:
     if not isinstance(name, str) or not name:
         return [f"every app needs a name, got {app!r}"]
     errors = [f"{name}: unknown key '{key}'" for key in sorted(set(app) - APP_KEYS, key=str)]
-    for key in ("data", "env"):
+    if "backup" in app and app["backup"] not in BACKUP_VALUES:
+        errors.append(f"{name}: backup must be one of {', '.join(BACKUP_VALUES)}, got {app['backup']!r}")
+    for key in ("data", "data_files", "env"):
         if not is_string_list(app.get(key, [])):
             errors.append(f"{name}: {key} must be a list of strings")
-        elif key == "data":
+        elif key != "env":
             errors += [
-                f"{name}: data path '{path}' must stay inside the app directory"
+                f"{name}: {key} path '{path}' must stay inside the app directory"
                 for path in app.get(key, [])
                 if not is_inside_app_directory(path)
             ]

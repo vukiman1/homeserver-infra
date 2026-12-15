@@ -4,6 +4,7 @@ mock_provider "cloudflare" {
       result = [
         { id = "otp-id", type = "onetimepin", name = "One-time PIN", config = null, read_only = null, saml_certificate_set = null, saml_certificate_set_id = null, scim_config = null },
         { id = "google-id", type = "google", name = "Google", config = null, read_only = null, saml_certificate_set = null, saml_certificate_set_id = null, scim_config = null },
+        { id = "github-id", type = "github", name = "GitHub", config = null, read_only = null, saml_certificate_set = null, saml_certificate_set_id = null, scim_config = null },
       ]
     }
   }
@@ -124,14 +125,18 @@ run "ingress_ends_with_404" {
   }
 }
 
-run "private_apps_allow_google_login_only" {
+run "private_apps_allow_google_and_email_code_login_only" {
   command = plan
   variables {
     apps_file = "tests/fixtures/default-access.yaml"
   }
   assert {
-    condition     = toset(cloudflare_zero_trust_access_application.app["blog"].allowed_idps) == toset(["google-id"])
-    error_message = "private apps must accept the Google login method only"
+    condition     = toset(cloudflare_zero_trust_access_application.app["blog"].allowed_idps) == toset(["google-id", "otp-id"])
+    error_message = "private apps must accept Google and the emailed code only"
+  }
+  assert {
+    condition     = cloudflare_zero_trust_access_application.app["blog"].auto_redirect_to_identity == false
+    error_message = "visitors must be able to choose a login method"
   }
 }
 
@@ -144,6 +149,20 @@ run "missing_google_login_fails" {
     target = data.cloudflare_zero_trust_access_identity_providers.configured
     values = {
       result = [{ id = "otp-id", type = "onetimepin", name = "One-time PIN", config = null, read_only = null, saml_certificate_set = null, saml_certificate_set_id = null, scim_config = null }]
+    }
+  }
+  expect_failures = [cloudflare_zero_trust_access_application.app]
+}
+
+run "missing_email_code_login_fails" {
+  command = plan
+  variables {
+    apps_file = "tests/fixtures/default-access.yaml"
+  }
+  override_data {
+    target = data.cloudflare_zero_trust_access_identity_providers.configured
+    values = {
+      result = [{ id = "google-id", type = "google", name = "Google", config = null, read_only = null, saml_certificate_set = null, saml_certificate_set_id = null, scim_config = null }]
     }
   }
   expect_failures = [cloudflare_zero_trust_access_application.app]

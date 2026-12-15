@@ -19,8 +19,8 @@ Server đã được quản lý bằng code. Chỉ còn vài việc kiểm tra v
 
 | Thứ | Trạng thái |
 |---|---|
-| Apps | Beszel, `cloudflared`, Dozzle (chỉ Tailscale) |
-| Domain | `beszel.kimanlab.online`, đăng nhập Google |
+| Apps | Beszel, `cloudflared`, Dozzle (chỉ Tailscale), Udemy Studio |
+| Domain | `beszel.kimanlab.online`, `studio.kimanlab.online`, đăng nhập Google hoặc mã gửi qua email |
 | Tunnel | `homeserver-iac` |
 | Backup | R2, hằng ngày 03:00; đã backup và restore thử đạt |
 | Firewall | `ufw` bật: cho giao diện Tailscale và SSH từ LAN |
@@ -34,6 +34,7 @@ Server đã được quản lý bằng code. Chỉ còn vài việc kiểm tra v
 - [ ] Thử cảnh báo Healthchecks bằng cách tạm dừng heartbeat.
 - [ ] Đặt cảnh báo trong Beszel.
 - [ ] Merge PR #1.
+- [ ] Bảo dưỡng cụm tản nhiệt, rồi thử nâng lại `CPU_MAX_PERCENT` trong `apply-hardware-limits`.
 - [ ] Tuỳ chọn: cài Renovate app, bật secret scanning và push protection.
 
 ## Vận hành
@@ -55,6 +56,9 @@ Thêm app: tạo `apps/<name>/compose.yaml` (ghim phiên bản, network `tunnel`
 
 - Khoá `~/.config/sops/age/keys.txt` mất là không giải mã được secrets; lộ thì phải đổi toàn bộ token và mật khẩu.
 - Không dùng `restore_first=true` trên server đang có dữ liệu.
+- Video của Udemy Studio không được backup vì quá nặng, chỉ có database và phụ đề. Mất ổ đĩa là phải tải lại video.
+- Cổng của container chỉ nhận kết nối từ Tailscale, nhờ `restrict-published-ports.service`. `ufw` không chặn được các cổng này.
+- `hardware-limits.service` giới hạn CPU 75%, dùng chế độ quạt `cool` và chỉ sạc pin tới 80%, áp dụng lại mỗi lần bật máy. Không giới hạn thì nén video làm CPU lên trên 90°C.
 - `make check` chỉ cho thấy thay đổi file, không báo trước container bị tạo lại.
 - Route của tunnel không xoá được bằng OpenTofu.
 - SSH qua Tailscale thỉnh thoảng đòi xác thực trên trình duyệt (check mode).

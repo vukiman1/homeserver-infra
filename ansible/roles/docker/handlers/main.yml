@@ -4,3 +4,11 @@
     name: docker
     state: restarted
   become: true
+
+- name: Apply the published ports rule
+  ansible.builtin.systemd_service:
+    name: restrict-published-ports
+    state: restarted
+    daemon_reload: true
+  become: true
+  when: not ansible_check_mode

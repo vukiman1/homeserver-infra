@@ -17,9 +17,9 @@ lock_backup_data() {
   flock -n 9 || { echo "another backup or restore is running" >&2; exit 1; }
 }
 
-stop_data_apps() {
+stop_apps() {
   local app dir running
-  for app in "${DATA_APPS[@]}"; do
+  for app in "$@"; do
     dir="$APPS_DIR/$app"
     [ -f "$dir/compose.yaml" ] || continue
     running="$(docker compose --project-directory "$dir" ps --status running -q)"
@@ -50,4 +50,24 @@ recover_interrupted_apps() {
     docker compose --project-directory "$APPS_DIR/$app" start || failed=1
   done <"$STOPPED_RECORD"
   [ "$failed" -eq 0 ] && rm -f "$STOPPED_RECORD"
+}
+
+# A frozen app cannot write, so its files are as consistent as after a crash, and its running jobs survive.
+pause_apps() {
+  local app dir
+  for app in "${PAUSED_FOR_BACKUP[@]}"; do
+    dir="$APPS_DIR/$app"
+    [ -f "$dir/compose.yaml" ] || continue
+    [ -z "$(docker compose --project-directory "$dir" ps --status running -q)" ] || docker compose --project-directory "$dir" pause
+  done
+}
+
+unpause_apps() {
+  local app dir failed=0
+  for app in "${PAUSED_FOR_BACKUP[@]}"; do
+    dir="$APPS_DIR/$app"
+    [ -f "$dir/compose.yaml" ] || continue
+    [ -z "$(docker compose --project-directory "$dir" ps --status paused -q)" ] || docker compose --project-directory "$dir" unpause || failed=1
+  done
+  return "$failed"
 }
