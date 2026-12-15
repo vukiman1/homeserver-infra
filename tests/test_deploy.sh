@@ -54,5 +54,10 @@ vm 'sudo cat apps/dozzle/data/users.yml' | grep -qF "$DOZZLE_PASSWORD_HASH" || f
 pass "secret files protected and intact"
 [ "$(vm 'systemctl is-enabled homeserver-heartbeat.timer')" = enabled ] || fail "heartbeat timer disabled"
 vm 'test -x /usr/local/bin/thermal-log && ! systemctl is-enabled thermal-log.timer >/dev/null 2>&1' || fail "thermal timer must stay off without sensors"
+vm 'systemctl is-enabled hardware-limits.service' >/dev/null 2>&1 && fail "hardware limits must stay off without the laptop sensors"
+vm 'sudo /usr/local/sbin/apply-hardware-limits' >"$LOG" 2>&1 && fail "unavailable hardware limits were reported as applied"
+for setting in max_perf_pct platform_profile charge_control_start_threshold charge_control_end_threshold charge_types; do
+  grep -q "could not set .*/$setting" "$LOG" || fail "one unavailable limit stopped the others: $setting was not tried"
+done
 pass "timers"
 echo "ALL PASSED"

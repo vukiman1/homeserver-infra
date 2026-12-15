@@ -34,6 +34,7 @@ Server đã được quản lý bằng code. Chỉ còn vài việc kiểm tra v
 - [ ] Thử cảnh báo Healthchecks bằng cách tạm dừng heartbeat.
 - [ ] Đặt cảnh báo trong Beszel.
 - [ ] Merge PR #1.
+- [ ] Bảo dưỡng cụm tản nhiệt, rồi thử nâng lại `CPU_MAX_PERCENT` trong `apply-hardware-limits`.
 - [ ] Tuỳ chọn: cài Renovate app, bật secret scanning và push protection.
 
 ## Vận hành
@@ -57,6 +58,7 @@ Thêm app: tạo `apps/<name>/compose.yaml` (ghim phiên bản, network `tunnel`
 - Không dùng `restore_first=true` trên server đang có dữ liệu.
 - Video của Udemy Studio không được backup vì quá nặng, chỉ có database và phụ đề. Mất ổ đĩa là phải tải lại video.
 - Cổng của container chỉ nhận kết nối từ Tailscale, nhờ `restrict-published-ports.service`. `ufw` không chặn được các cổng này.
+- `hardware-limits.service` giới hạn CPU 75%, dùng chế độ quạt `cool` và chỉ sạc pin tới 80%, áp dụng lại mỗi lần bật máy. Không giới hạn thì nén video làm CPU lên trên 90°C.
 - `make check` chỉ cho thấy thay đổi file, không báo trước container bị tạo lại.
 - Route của tunnel không xoá được bằng OpenTofu.
 - SSH qua Tailscale thỉnh thoảng đòi xác thực trên trình duyệt (check mode).
