@@ -1,0 +1,15 @@
+apps:
+  - name: shop
+    release:
+      repository: owner/shop
+      branch: main
+      image: ghcr.io/owner/shop-api:latest
+      compose: deploy/compose.yaml
+      env: deploy/prod.enc.env
+    databases:
+      - service: db
+        engine: postgres
+    expose:
+      hostname: api.shop.example
+      service: shop-api:3000
+      access: public

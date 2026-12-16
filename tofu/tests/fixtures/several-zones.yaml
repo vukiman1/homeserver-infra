@@ -1,0 +1,20 @@
+apps:
+  - name: blog
+    expose:
+      hostname: blog.kimanlab.online
+      service: blog:80
+  - name: shop
+    expose:
+      hostname: api.shop.example
+      service: shop-api:3000
+      access: public
+  - name: eu-shop
+    expose:
+      hostname: api.eu.shop.example
+      service: eu-shop-api:3000
+      access: public
+  - name: apex
+    expose:
+      hostname: shop.example
+      service: shop-web:80
+      access: public

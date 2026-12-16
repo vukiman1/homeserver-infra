@@ -1,6 +1,5 @@
 locals {
-  zone_name     = "kimanlab.online"
-  app_keys      = ["name", "data", "data_files", "backup", "env", "expose"]
+  app_keys      = ["name", "data", "data_files", "backup", "env", "expose", "release", "databases"]
   expose_keys   = ["hostname", "service", "access"]
   access_values = ["private", "public"]
 
@@ -28,8 +27,12 @@ resource "terraform_data" "apps_guard" {
       error_message = "apps.yaml access must be exactly \"private\" or \"public\"."
     }
     precondition {
-      condition     = alltrue([for expose in values(local.exposed) : expose.hostname != local.zone_name])
-      error_message = "apps.yaml hostname ${local.zone_name} is taken by the landing page; use a subdomain."
+      condition     = alltrue([for expose in values(local.exposed) : expose.hostname != local.site_hostname])
+      error_message = "apps.yaml hostname ${local.site_hostname} is taken by the landing page; use a subdomain."
+    }
+    precondition {
+      condition     = alltrue([for name, zone in local.app_zone : zone != null])
+      error_message = "Every exposed hostname must belong to a zone of the Cloudflare account: ${join(", ", [for name, zone in local.app_zone : local.exposed[name].hostname if zone == null])}."
     }
   }
 }
