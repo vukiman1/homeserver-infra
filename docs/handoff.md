@@ -49,8 +49,17 @@ Server đã được quản lý bằng code. Chỉ còn vài việc kiểm tra v
 | Backup, restore thử | `make backup`, `make restore` |
 | Ghi đè bằng backup | `make restore APPLY=1` (hỏi xác nhận) |
 | Test trên máy ảo | `make vm-test`, `make vm-test-fresh`, `make vm-test-adoption` |
+| App tự phát hành | `make releases`; `make release-pin APP=<name> REF=sha-1a2b3c4`; `make release-unpin APP=<name>`; `make release-retry APP=<name>` |
 
 Thêm app: tạo `apps/<name>/compose.yaml` (ghim phiên bản, network `tunnel` external), khai báo trong `apps.yaml`, rồi `make test`, `make plan`, `make tofu-apply`, `make deploy`.
+
+Thêm app có repo và image riêng (xem [thiết kế](superpowers/specs/2026-12-16-release-apps-design.md)):
+
+1. Trong repo của app: compose dùng `${RELEASE_IMAGE}` cho image của app, service được expose gắn vào network `tunnel` (external) với alias bằng tên trong `expose.service`; thêm public key của `RELEASE_AGE_KEY` vào `.sops.yaml` rồi `sops updatekeys` file env; image có nhãn `org.opencontainers.image.revision`.
+2. Ở đây: khai báo `release` (và `databases` nếu có) trong `apps.yaml`, rồi `make test`, `make plan`, `make tofu-apply`, `make deploy`.
+3. Hostname thuộc zone khác: token Cloudflare cần quyền DNS trên zone đó.
+
+Public key của `RELEASE_AGE_KEY` (đưa vào `.sops.yaml` của repo app): `age1e6dee46u22pat6dnty50nk8w3gnp4hkju39ea349xuu0g0242gcs593cur`.
 
 ## Cẩn thận
 
@@ -65,5 +74,7 @@ Thêm app: tạo `apps/<name>/compose.yaml` (ghim phiên bản, network `tunnel`
 - `make check` chỉ cho thấy thay đổi file, không báo trước container bị tạo lại.
 - Route của tunnel không xoá được bằng OpenTofu.
 - SSH qua Tailscale thỉnh thoảng đòi xác thực trên trình duyệt (check mode).
-- Image private từ GHCR: code chưa có phần đăng nhập registry.
+- Image private từ GHCR: code chưa có phần đăng nhập registry. App tự phát hành cũng vậy: repo chuyển private thì để package GHCR public, hoặc thêm đăng nhập.
+- App tự phát hành: ai push được vào nhánh của app là chạy được container bất kỳ trên server, kể cả mount thư mục của máy. Chỉ khai báo repo mình kiểm soát.
+- Bản phát hành hỏng được ghi lại và bỏ qua; `make releases` cho thấy lỗi. Database của app được dump vào `~/apps/<name>/backup/` trước mỗi lần backup; restore là bước tay bằng `pg_restore --clean --if-exists`.
 - Lệnh `gh` cho repo này cần `GH_TOKEN=$(gh auth token --user vukiman1)`.
