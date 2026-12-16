@@ -27,5 +27,9 @@ resource "terraform_data" "apps_guard" {
       ])
       error_message = "apps.yaml access must be exactly \"private\" or \"public\"."
     }
+    precondition {
+      condition     = alltrue([for expose in values(local.exposed) : expose.hostname != local.zone_name])
+      error_message = "apps.yaml hostname ${local.zone_name} is taken by the landing page; use a subdomain."
+    }
   }
 }

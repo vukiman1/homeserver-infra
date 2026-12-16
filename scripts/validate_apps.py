@@ -57,8 +57,8 @@ def validate_expose(app: str, expose: object, services: dict) -> list:
     if "access" in expose and expose["access"] not in ACCESS_VALUES:
         errors.append(f"{app}: access must be one of {', '.join(ACCESS_VALUES)}, got {expose['access']!r}")
     hostname = expose.get("hostname")
-    if not isinstance(hostname, str) or not (hostname == ZONE or hostname.endswith(f".{ZONE}")):
-        errors.append(f"{app}: hostname must belong to {ZONE}, got {hostname!r}")
+    if not isinstance(hostname, str) or not hostname.endswith(f".{ZONE}"):
+        errors.append(f"{app}: hostname must be a subdomain of {ZONE}, got {hostname!r}")
     target = str(expose.get("service", "")).partition(":")[0]
     if target not in services:
         errors.append(f"{app}: expose service '{target}' is not defined in its compose file")

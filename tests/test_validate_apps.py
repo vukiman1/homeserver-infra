@@ -95,6 +95,10 @@ def test_hostname_outside_zone_is_rejected(tmp_path):
     assert validate(tree(tmp_path, expose={"hostname": "blog.example.com"}))
 
 
+def test_apex_hostname_is_rejected(tmp_path):
+    assert validate(tree(tmp_path, expose={"hostname": "kimanlab.online"}))
+
+
 def test_missing_compose_file_is_rejected(tmp_path):
     assert "ghost" in " ".join(validate(write_apps(tmp_path, {"name": "ghost"})))
 
