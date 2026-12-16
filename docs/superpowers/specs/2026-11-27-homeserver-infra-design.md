@@ -124,6 +124,7 @@ apps:
 
 - Beszel: tài nguyên, nhiệt độ, container. Cảnh báo cấu hình trong giao diện.
 - Dozzle: xem log, chỉ qua `dozzle.kimanlab.online`, đăng nhập bằng Cloudflare Access (header `Cf-Access-Authenticated-User-Email`).
+- Homepage: trang tổng quan, chỉ qua `home.kimanlab.online`, đọc trạng thái container qua `docker-proxy` chỉ cho đọc.
 - Healthchecks.io: ping mỗi 5 phút để biết máy chết, và ping riêng cho backup thành công hoặc lỗi.
 
 ## CI và cập nhật

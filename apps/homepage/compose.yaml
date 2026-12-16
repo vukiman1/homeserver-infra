@@ -1,0 +1,35 @@
+services:
+  homepage:
+    image: ghcr.io/gethomepage/homepage:v2.10.0
+    container_name: homepage
+    restart: unless-stopped
+    environment:
+      HOMEPAGE_ALLOWED_HOSTS: home.kimanlab.online
+    volumes:
+      - ./config/settings.yaml:/app/config/settings.yaml:ro
+      - ./config/widgets.yaml:/app/config/widgets.yaml:ro
+      - ./config/services.yaml:/app/config/services.yaml:ro
+      - ./config/bookmarks.yaml:/app/config/bookmarks.yaml:ro
+      - ./config/docker.yaml:/app/config/docker.yaml:ro
+    networks:
+      - default
+      - tunnel
+
+  docker-proxy:
+    image: wollomatic/socket-proxy:1.14.0
+    container_name: docker-proxy
+    restart: unless-stopped
+    # Only root and the docker group may open the Docker socket.
+    user: "0:0"
+    command:
+      - -listenip=0.0.0.0
+      - -allowfrom=homepage
+      - -allowGET=/(v[0-9.]+/)?containers/(json|[a-zA-Z0-9][a-zA-Z0-9_.-]*/stats)
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - default
+
+networks:
+  tunnel:
+    external: true

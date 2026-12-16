@@ -1,0 +1,19 @@
+- Shortcuts:
+    - GitHub:
+        - icon: github.png
+          href: https://github.com/vukiman1/homeserver-infra
+    - Cloudflare:
+        - icon: cloudflare.png
+          href: https://dash.cloudflare.com
+    - Tailscale:
+        - icon: tailscale.png
+          href: https://login.tailscale.com/admin/machines
+    - Healthchecks:
+        - icon: healthchecks.png
+          href: https://healthchecks.io/
+    - Claude:
+        - icon: claude-ai.png
+          href: https://claude.ai
+    - ChatGPT:
+        - icon: chatgpt.png
+          href: https://chatgpt.com

@@ -1,0 +1,30 @@
+- Apps:
+    - Udemy Studio:
+        icon: udemy.png
+        href: https://studio.kimanlab.online
+        description: Udemy courses
+        siteMonitor: http://udemy-studio:8765/
+        server: local
+        container: udemy-studio
+
+- System:
+    - Beszel:
+        icon: beszel.png
+        href: https://beszel.kimanlab.online
+        description: Server monitoring
+        siteMonitor: http://beszel:8090/api/health
+        server: local
+        container: beszel
+    - Dozzle:
+        icon: dozzle.png
+        href: https://dozzle.kimanlab.online
+        description: Container logs
+        siteMonitor: http://dozzle:8080/healthcheck
+        server: local
+        container: dozzle
+    - Cloudflare Tunnel:
+        icon: cloudflare.png
+        href: https://one.dash.cloudflare.com
+        description: Entry from the Internet
+        server: local
+        container: cloudflared

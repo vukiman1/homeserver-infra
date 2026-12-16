@@ -1,0 +1,23 @@
+- resources:
+    cpu: true
+    memory: true
+    disk: /
+    cputemp: true
+    uptime: true
+    units: metric
+- openmeteo:
+    label: Hanoi
+    latitude: 21.0285
+    longitude: 105.8542
+    timezone: Asia/Ho_Chi_Minh
+    units: metric
+    cache: 15
+- search:
+    provider: google
+    target: _blank
+- datetime:
+    text_size: xl
+    format:
+      dateStyle: medium
+      timeStyle: short
+      hourCycle: h23

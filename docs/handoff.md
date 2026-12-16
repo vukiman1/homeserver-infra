@@ -19,8 +19,8 @@ Server đã được quản lý bằng code. Chỉ còn vài việc kiểm tra v
 
 | Thứ | Trạng thái |
 |---|---|
-| Apps | Beszel, `cloudflared`, Dozzle, Udemy Studio |
-| Domain | `beszel.kimanlab.online`, `dozzle.kimanlab.online`, `studio.kimanlab.online`, đăng nhập Google hoặc mã gửi qua email |
+| Apps | Beszel, `cloudflared`, Dozzle, Homepage, Udemy Studio |
+| Domain | `beszel.kimanlab.online`, `dozzle.kimanlab.online`, `home.kimanlab.online`, `studio.kimanlab.online`, đăng nhập Google hoặc mã gửi qua email |
 | Tunnel | `homeserver-iac` |
 | Backup | R2, hằng ngày 03:00; đã backup và restore thử đạt |
 | Firewall | `ufw` bật: cho giao diện Tailscale và SSH từ LAN |
@@ -60,6 +60,8 @@ Thêm app: tạo `apps/<name>/compose.yaml` (ghim phiên bản, network `tunnel`
 - Cổng của container chỉ nhận kết nối từ Tailscale, nhờ `restrict-published-ports.service`. `ufw` không chặn được các cổng này.
 - `hardware-limits.service` giới hạn CPU 75%, dùng chế độ quạt `cool` và chỉ sạc pin tới 80%, áp dụng lại mỗi lần bật máy. Không giới hạn thì nén video làm CPU lên trên 90°C.
 - Beszel và Dozzle tin email trong header `Cf-Access-Authenticated-User-Email` mà Cloudflare gắn vào. Beszel chỉ tin header từ network `tunnel`, qua Tailscale vẫn đòi mật khẩu Beszel. Dozzle không lọc được nguồn header nên không mở cổng nào.
+- Homepage không có đăng nhập riêng nên không mở cổng, chỉ vào qua `home.kimanlab.online`. Nó đọc Docker qua `docker-proxy`, proxy chỉ nhận kết nối từ container `homepage` và chỉ cho liệt kê container và đọc số liệu CPU, RAM, mạng. Proxy chạy quyền root vì chỉ root và nhóm docker mở được socket của Docker.
+- Cấu hình Homepage nằm ở `apps/homepage/config/`. Sửa file nào thì deploy tạo lại container Homepage.
 - `make check` chỉ cho thấy thay đổi file, không báo trước container bị tạo lại.
 - Route của tunnel không xoá được bằng OpenTofu.
 - SSH qua Tailscale thỉnh thoảng đòi xác thực trên trình duyệt (check mode).
