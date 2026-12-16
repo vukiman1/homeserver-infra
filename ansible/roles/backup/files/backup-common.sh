@@ -12,9 +12,35 @@ STOPPED_RECORD=/var/lib/homeserver/stopped-apps
 RECORD_STOPPED_APPS=false
 STOPPED_APPS=()
 
+# usage: lock_backup_data [SECONDS], waiting that long for a backup, restore or release to finish.
 lock_backup_data() {
   exec 9>/run/homeserver-backup.lock
-  flock -n 9 || { echo "another backup or restore is running" >&2; exit 1; }
+  flock -w "${1:-0}" 9 || { echo "another backup, restore or release is running" >&2; exit 1; }
+}
+
+dump_postgres() {
+  # shellcheck disable=SC2016
+  docker compose --project-directory "$1" exec -T "$2" \
+    sh -c 'pg_dump --format=custom --no-password --username "$POSTGRES_USER" --dbname "$POSTGRES_DB"'
+}
+
+# A dump replaces the previous one only when it succeeds, so a failure never leaves a partial file.
+dump_databases() {
+  local entry app service engine dir dump failed=0
+  for entry in "${DATABASE_DUMPS[@]}"; do
+    IFS=: read -r app service engine <<<"$entry"
+    dir="$APPS_DIR/$app/$DUMP_DIR_NAME"
+    dump="$dir/$service.$engine.dump"
+    install -d -m 0700 "$dir"
+    if (umask 077 && "dump_$engine" "$APPS_DIR/$app" "$service" >"$dump.partial"); then
+      mv "$dump.partial" "$dump"
+    else
+      rm -f "$dump.partial"
+      echo "could not dump the $engine database of $app ($service)" >&2
+      failed=1
+    fi
+  done
+  return "$failed"
 }
 
 stop_apps() {

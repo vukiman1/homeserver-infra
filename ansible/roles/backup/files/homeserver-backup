@@ -3,6 +3,8 @@ set -euo pipefail
 # shellcheck source=ansible/roles/backup/files/backup-common.sh
 . /usr/local/lib/homeserver/backup-common.sh
 
+LOCK_WAIT_SECONDS=900
+
 report_and_recover() {
   local status=$?
   unpause_apps || status=1
@@ -14,7 +16,7 @@ report_and_recover() {
   exit "$status"
 }
 
-lock_backup_data
+lock_backup_data "$LOCK_WAIT_SECONDS"
 data_files="$(mktemp)"
 trap report_and_recover EXIT
 trap 'exit 130' INT
@@ -22,6 +24,9 @@ trap 'exit 143' TERM
 unpause_apps
 recover_interrupted_apps
 RECORD_STOPPED_APPS=true
+
+dumped=true
+dump_databases || dumped=false
 
 paths=()
 missing=()
@@ -42,3 +47,4 @@ unpause_apps
 start_stopped_apps
 restic forget --tag "$SNAPSHOT_TAG" --group-by host --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
 [ "${#missing[@]}" -eq 0 ] || { echo "backed up everything except missing paths: ${missing[*]}" >&2; exit 1; }
+[ "$dumped" = true ] || { echo "backed up everything, but some databases kept yesterday's dump" >&2; exit 1; }

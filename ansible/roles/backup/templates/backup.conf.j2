@@ -11,8 +11,17 @@ PAUSED_FOR_BACKUP=(
 )
 DATA_PATHS=(
 {% for app in selected_apps %}
-{% for path in app.data | default([]) %}
+{% for path in app.data | default([]) + ([backup_dump_dir] if app.databases | default([]) else []) %}
   {{ (apps_dir ~ '/' ~ app.name ~ '/' ~ path) | quote }}
+{% endfor %}
+{% endfor %}
+)
+DUMP_DIR_NAME={{ backup_dump_dir | quote }}
+# app:service:engine, dumped into APPS_DIR/<app>/DUMP_DIR_NAME before restic runs.
+DATABASE_DUMPS=(
+{% for app in selected_apps %}
+{% for database in app.databases | default([]) %}
+  {{ (app.name ~ ':' ~ database.service ~ ':' ~ database.engine) | quote }}
 {% endfor %}
 {% endfor %}
 )
