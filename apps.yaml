@@ -17,6 +17,12 @@ apps:
       service: dozzle:8080
       access: private
 
+  - name: homepage
+    expose:
+      hostname: home.kimanlab.online
+      service: homepage:3000
+      access: private
+
   - name: udemy-studio
     data: [data]
     data_files: ["library/*.srt"]

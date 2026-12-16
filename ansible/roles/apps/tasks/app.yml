@@ -15,6 +15,15 @@
     dest: "{{ apps_dir }}/{{ app.name }}/compose.yaml"
     mode: "0644"
 
+- name: "Copy the config files of {{ app.name }}"
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../apps/{{ app.name }}/config/"
+    dest: "{{ apps_dir }}/{{ app.name }}/config/"
+    mode: "0644"
+    directory_mode: "0755"
+  when: (playbook_dir ~ '/../apps/' ~ app.name ~ '/config') is directory
+  register: apps_config
+
 - name: "Write the environment file of {{ app.name }}"
   ansible.builtin.template:
     src: env.j2
@@ -30,4 +39,5 @@
   community.docker.docker_compose_v2:
     project_src: "{{ apps_dir }}/{{ app.name }}"
     state: present
+    recreate: "{{ 'always' if apps_config is changed else 'auto' }}"
   when: not ansible_check_mode
