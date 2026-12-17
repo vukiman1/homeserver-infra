@@ -1,0 +1,5 @@
+apps:
+  - name: blog
+    expose:
+      hostname: kimanlab.online
+      service: blog:80

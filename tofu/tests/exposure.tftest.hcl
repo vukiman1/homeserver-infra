@@ -94,6 +94,14 @@ run "null_access_value_fails" {
   expect_failures = [terraform_data.apps_guard]
 }
 
+run "apex_hostname_fails" {
+  command = plan
+  variables {
+    apps_file = "tests/fixtures/apex-hostname.yaml"
+  }
+  expect_failures = [terraform_data.apps_guard]
+}
+
 run "unknown_expose_key_fails" {
   command = plan
   variables {

@@ -28,6 +28,15 @@ plan: tofu-init
 tofu-apply:
 	$(SOPS_RUN) '$(TOFU) apply -input=false $(PLAN_FILE)'
 
+SITE_DIR := site
+SITE_PROJECT := kimanlab
+SITE_BRANCH := main
+
+.PHONY: site-deploy
+
+site-deploy:
+	$(SOPS_RUN) 'CLOUDFLARE_ACCOUNT_ID="$$TF_VAR_account_id" wrangler pages deploy $(SITE_DIR) --project-name=$(SITE_PROJECT) --branch=$(SITE_BRANCH)'
+
 .PHONY: vm-up vm-test vm-down
 
 vm-up:
