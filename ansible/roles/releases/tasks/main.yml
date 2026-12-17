@@ -1,0 +1,101 @@
+---
+- name: Install sops
+  ansible.builtin.get_url:
+    url: "https://github.com/getsops/sops/releases/download/v{{ releases_sops_version }}/sops-v{{ releases_sops_version }}.linux.amd64"
+    dest: /usr/local/bin/sops
+    checksum: "sha256:{{ releases_sops_sha256 }}"
+    mode: "0755"
+  become: true
+
+- name: Install the release command
+  ansible.builtin.copy:
+    src: homeserver-release
+    dest: /usr/local/bin/homeserver-release
+    mode: "0755"
+  become: true
+
+- name: Create the release directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0700"
+  loop: ["{{ releases_config_dir }}", /var/lib/homeserver/releases]
+  become: true
+
+- name: Store the key that decrypts the env of released apps
+  ansible.builtin.copy:
+    content: "{{ lookup('ansible.builtin.env', 'RELEASE_AGE_KEY') }}\n"
+    dest: "{{ releases_age_key_file }}"
+    mode: "0600"
+  become: true
+  no_log: true
+  when: released_apps | length > 0
+
+- name: Store the release settings
+  ansible.builtin.template:
+    src: release.env.j2
+    dest: /etc/homeserver/release.env
+    mode: "0600"
+  become: true
+  no_log: true
+
+- name: Create the directory of each released app
+  ansible.builtin.file:
+    path: "{{ apps_dir }}/{{ app.name }}"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0755"
+  loop: "{{ released_apps }}"
+  loop_control:
+    loop_var: app
+    label: "{{ app.name }}"
+  become: true
+
+- name: Describe each released app
+  ansible.builtin.template:
+    src: app.json.j2
+    dest: "{{ releases_config_dir }}/{{ app.name }}.json"
+    mode: "0600"
+  loop: "{{ released_apps }}"
+  loop_control:
+    loop_var: app
+    label: "{{ app.name }}"
+  become: true
+
+- name: Find release descriptions
+  ansible.builtin.find:
+    paths: "{{ releases_config_dir }}"
+    patterns: "*.json"
+  become: true
+  register: releases_described
+
+- name: Stop releasing apps that are no longer declared
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ releases_described.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  when: (item.path | basename | splitext | first) not in (released_apps | map(attribute='name'))
+  become: true
+
+- name: Install the release units
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop: [homeserver-release.service, homeserver-release.timer]
+  become: true
+  notify: Reload systemd for releases
+
+- name: Reload systemd before managing the timer
+  ansible.builtin.meta: flush_handlers
+
+- name: Look for new releases only when an app is released
+  ansible.builtin.systemd_service:
+    name: homeserver-release.timer
+    enabled: "{{ released_apps | length > 0 }}"
+    state: "{{ 'started' if released_apps | length > 0 else 'stopped' }}"
+  become: true
+  when: not ansible_check_mode

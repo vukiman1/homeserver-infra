@@ -1,0 +1,5 @@
+apps:
+  - name: blog
+    expose:
+      hostname: blog.not-in-the-account.example
+      service: blog:80

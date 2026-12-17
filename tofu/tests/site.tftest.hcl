@@ -1,4 +1,12 @@
 mock_provider "cloudflare" {
+  mock_data "cloudflare_zones" {
+    defaults = {
+      result = [
+        { id = "lab-zone-id", name = "kimanlab.online", account = null, activated_on = null, cname_suffix = null, created_on = null, development_mode = null, meta = null, modified_on = null, name_servers = null, original_dnshost = null, original_name_servers = null, original_registrar = null, owner = null, paused = null, permissions = null, plan = null, status = null, tenant = null, tenant_unit = null, type = null, vanity_name_servers = null, verification_key = null },
+      ]
+    }
+  }
+
   mock_data "cloudflare_zero_trust_access_identity_providers" {
     defaults = {
       result = [

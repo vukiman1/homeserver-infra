@@ -83,6 +83,26 @@ backup:
 restore:
 	$(RESTORE) $(if $(APPLY),-e restore_apply=true) $(if $(SNAPSHOT),-e restore_snapshot=$(SNAPSHOT))
 
+RELEASE := $(ADMIN) -m ansible.builtin.command -a
+require_app = $(if $(APP),,$(error set APP=<name>))
+
+.PHONY: releases release-pin release-unpin release-retry
+
+releases:
+	$(RELEASE) "/usr/local/bin/homeserver-release status"
+
+release-pin:
+	$(require_app)$(if $(REF),,$(error set REF=<tag or digest>))
+	$(RELEASE) "/usr/local/bin/homeserver-release pin $(APP) $(REF)"
+
+release-unpin:
+	$(require_app)
+	$(RELEASE) "/usr/local/bin/homeserver-release unpin $(APP)"
+
+release-retry:
+	$(require_app)
+	$(RELEASE) "/usr/local/bin/homeserver-release retry $(APP)"
+
 FRESH_VM := VM_NAME=homeserver-fresh VM_STATE_DIR=.vm-fresh
 
 .PHONY: vm-test-fresh

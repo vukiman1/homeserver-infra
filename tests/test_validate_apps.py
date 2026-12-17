@@ -91,8 +91,13 @@ def test_duplicate_hostname_is_rejected(tmp_path):
     assert "same.kimanlab.online" in " ".join(validate(write_apps(tmp_path, *entries)))
 
 
-def test_hostname_outside_zone_is_rejected(tmp_path):
-    assert validate(tree(tmp_path, expose={"hostname": "blog.example.com"}))
+def test_hostname_in_another_zone_is_accepted(tmp_path):
+    assert validate(tree(tmp_path, expose={"hostname": "api.example.com"})) == []
+
+
+@pytest.mark.parametrize("hostname", ["blog", "Blog.example.com", "https://blog.example.com", "blog..example.com", None])
+def test_malformed_hostname_is_rejected(tmp_path, hostname):
+    assert "hostname" in " ".join(validate(tree(tmp_path, expose={"hostname": hostname})))
 
 
 def test_apex_hostname_is_rejected(tmp_path):
@@ -119,3 +124,106 @@ def test_data_path_outside_app_directory_is_rejected(tmp_path, key, path):
 def test_malformed_apps_file_is_reported_not_raised(tmp_path, content):
     (tmp_path / "apps.yaml").write_text(content)
     assert validate(tmp_path)
+
+
+RELEASE = {
+    "repository": "owner/shop",
+    "branch": "main",
+    "image": "ghcr.io/owner/shop-api:latest",
+    "compose": "deploy/compose.yaml",
+    "env": "deploy/prod.enc.env",
+}
+
+
+def released_app(name="shop", **overrides):
+    release = {**RELEASE, **overrides.pop("release", {})}
+    return {"name": name, "release": release, **overrides}
+
+
+def released_tree(root, **overrides):
+    return write_apps(root, released_app(**overrides))
+
+
+def test_released_app_needs_no_compose_file_here(tmp_path):
+    assert validate(released_tree(tmp_path)) == []
+
+
+def test_released_app_with_every_option_is_accepted(tmp_path):
+    entry = released_app(
+        release={"env_example": ".env.example", "hook": "deploy/release.sh", "notify": "tools/notify.sh", "files": ["deploy/nginx.conf"]},
+        databases=[{"service": "db", "engine": "postgres"}],
+        expose={"hostname": "api.shop.example", "service": "shop-api:3000", "access": "public"},
+    )
+    assert validate(write_apps(tmp_path, entry)) == []
+
+
+@pytest.mark.parametrize("missing", ["repository", "branch", "image", "compose", "env"])
+def test_released_app_needs_every_required_key(tmp_path, missing):
+    entry = released_app()
+    del entry["release"][missing]
+    assert missing in " ".join(validate(write_apps(tmp_path, entry)))
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("repository", "shop"),
+        ("repository", "owner/shop/extra"),
+        ("branch", "main branch"),
+        ("image", "ghcr.io/owner/shop@sha256:abc"),
+        ("image", "Shop"),
+        ("compose", "/etc/compose.yaml"),
+        ("env", "../prod.enc.env"),
+        ("hook", "../release.sh"),
+        ("files", ["../secret"]),
+        ("files", "deploy/nginx.conf"),
+        ("unknown", "value"),
+    ],
+)
+def test_bad_release_value_is_rejected(tmp_path, key, value):
+    assert validate(released_tree(tmp_path, release={key: value}))
+
+
+@pytest.mark.parametrize("path", ["compose.yaml", ".env", ".previous/compose.yaml", "backup/db.pgdump"])
+def test_release_file_cannot_overwrite_server_files(tmp_path, path):
+    assert "manages" in " ".join(validate(released_tree(tmp_path, release={"files": [path]})))
+
+
+def test_released_app_cannot_take_env_from_this_repository(tmp_path):
+    assert "env" in " ".join(validate(released_tree(tmp_path, env=["SHOP_TOKEN"])))
+
+
+def test_released_app_cannot_also_have_a_compose_file_here(tmp_path):
+    app_entry(tmp_path, name="shop")
+    assert "apps/shop" in " ".join(validate(released_tree(tmp_path)))
+
+
+@pytest.mark.parametrize("service", ["shop-api", "shop-api:http", "https://shop-api:3000", None])
+def test_released_app_expose_service_needs_a_port(tmp_path, service):
+    expose = {"hostname": "api.shop.example", "service": service}
+    assert "name:port" in " ".join(validate(released_tree(tmp_path, expose=expose)))
+
+
+def test_database_of_an_app_here_must_exist_in_its_compose_file(tmp_path):
+    entry = {**app_entry(tmp_path), "databases": [{"service": "db", "engine": "postgres"}]}
+    assert "db" in " ".join(validate(write_apps(tmp_path, entry)))
+
+
+def test_database_of_an_app_here_is_accepted(tmp_path):
+    entry = {**app_entry(tmp_path), "databases": [{"service": "blog", "engine": "postgres"}]}
+    assert validate(write_apps(tmp_path, entry)) == []
+
+
+@pytest.mark.parametrize(
+    "databases",
+    [
+        {"service": "db", "engine": "postgres"},
+        [{"service": "db"}],
+        [{"service": "db", "engine": "mysql"}],
+        [{"engine": "postgres"}],
+        [{"service": "db", "engine": "postgres", "port": 5432}],
+        [{"service": "db", "engine": "postgres"}, {"service": "db", "engine": "postgres"}],
+    ],
+)
+def test_bad_databases_are_rejected(tmp_path, databases):
+    assert validate(released_tree(tmp_path, databases=databases))

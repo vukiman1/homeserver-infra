@@ -1,0 +1,15 @@
+{{ {
+  'name': app.name,
+  'directory': apps_dir ~ '/' ~ app.name,
+  'repository': app.release.repository,
+  'branch': app.release.branch,
+  'image': app.release.image,
+  'compose': app.release.compose,
+  'env': app.release.env,
+  'env_example': app.release.env_example | default(none),
+  'hook': app.release.hook | default(none),
+  'notify': app.release.notify | default(none),
+  'files': app.release.files | default([]),
+  'tunnel_service': (app.expose.service.split(':') | first) if app.expose is defined else none,
+  'allowed_host_ips': ['127.0.0.1', bind_ip],
+} | to_nice_json }}

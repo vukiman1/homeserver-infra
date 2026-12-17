@@ -31,3 +31,20 @@ apps:
       hostname: studio.kimanlab.online
       service: udemy-studio:8765
       access: private
+
+  - name: tuvimienphi
+    databases:
+      - service: db
+        engine: postgres
+    release:
+      repository: vukiman1/tuvimienphi
+      branch: dev
+      image: ghcr.io/vukiman1/tuvimienphi-backend:latest
+      compose: docker-compose.prod.yml
+      env: prod.enc.env
+      env_example: .env.prod.example
+      notify: tools/notify-zalo.sh
+    expose:
+      hostname: api.xemtuvimienphi.top
+      service: tuvimienphi-backend:3000
+      access: public

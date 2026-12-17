@@ -4,10 +4,13 @@
   vars:
     apps: "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../apps.yaml') | from_yaml).apps }}"
     selected_apps: "{{ apps | rejectattr('name', 'in', apps_skip) | list }}"
+    released_apps: "{{ selected_apps | selectattr('release', 'defined') | list }}"
+    managed_apps: "{{ selected_apps | rejectattr('release', 'defined') | list }}"
     required_environment: >-
       {{ (selected_apps | map(attribute='env', default=[]) | flatten) + ['HEALTHCHECKS_HEARTBEAT_URL',
          'HEALTHCHECKS_BACKUP_URL', 'RESTIC_REPOSITORY', 'RESTIC_PASSWORD',
-         'BACKUP_R2_ACCESS_KEY_ID', 'BACKUP_R2_SECRET_ACCESS_KEY'] }}
+         'BACKUP_R2_ACCESS_KEY_ID', 'BACKUP_R2_SECRET_ACCESS_KEY']
+         + (['RELEASE_AGE_KEY'] if released_apps else []) }}
   pre_tasks:
     - name: Validate apps.yaml and compose files
       ansible.builtin.command: "{{ ansible_playbook_python }} {{ playbook_dir }}/../scripts/validate_apps.py"
@@ -31,5 +34,6 @@
     - { role: firewall, tags: [firewall], when: firewall_confirmed | default(false) | bool }
     - { role: backup, tags: [backup] }
     - { role: apps, tags: [apps] }
+    - { role: releases, tags: [releases] }
     - { role: thermal, tags: [thermal] }
     - { role: heartbeat, tags: [heartbeat] }

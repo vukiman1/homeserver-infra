@@ -1,4 +1,14 @@
 mock_provider "cloudflare" {
+  mock_data "cloudflare_zones" {
+    defaults = {
+      result = [
+        { id = "lab-zone-id", name = "kimanlab.online", account = null, activated_on = null, cname_suffix = null, created_on = null, development_mode = null, meta = null, modified_on = null, name_servers = null, original_dnshost = null, original_name_servers = null, original_registrar = null, owner = null, paused = null, permissions = null, plan = null, status = null, tenant = null, tenant_unit = null, type = null, vanity_name_servers = null, verification_key = null },
+        { id = "shop-zone-id", name = "shop.example", account = null, activated_on = null, cname_suffix = null, created_on = null, development_mode = null, meta = null, modified_on = null, name_servers = null, original_dnshost = null, original_name_servers = null, original_registrar = null, owner = null, paused = null, permissions = null, plan = null, status = null, tenant = null, tenant_unit = null, type = null, vanity_name_servers = null, verification_key = null },
+        { id = "eu-shop-zone-id", name = "eu.shop.example", account = null, activated_on = null, cname_suffix = null, created_on = null, development_mode = null, meta = null, modified_on = null, name_servers = null, original_dnshost = null, original_name_servers = null, original_registrar = null, owner = null, paused = null, permissions = null, plan = null, status = null, tenant = null, tenant_unit = null, type = null, vanity_name_servers = null, verification_key = null },
+      ]
+    }
+  }
+
   mock_data "cloudflare_zero_trust_access_identity_providers" {
     defaults = {
       result = [
@@ -174,4 +184,50 @@ run "missing_email_code_login_fails" {
     }
   }
   expect_failures = [cloudflare_zero_trust_access_application.app]
+}
+
+run "hostname_gets_the_zone_it_belongs_to" {
+  command = plan
+  variables {
+    apps_file = "tests/fixtures/several-zones.yaml"
+  }
+  assert {
+    condition     = cloudflare_dns_record.app["blog"].zone_id == "lab-zone-id"
+    error_message = "a kimanlab.online hostname must be created in that zone"
+  }
+  assert {
+    condition     = cloudflare_dns_record.app["shop"].zone_id == "shop-zone-id"
+    error_message = "a hostname of another zone must be created in that zone"
+  }
+  assert {
+    condition     = cloudflare_dns_record.app["eu-shop"].zone_id == "eu-shop-zone-id"
+    error_message = "the most specific zone must win"
+  }
+  assert {
+    condition     = cloudflare_dns_record.app["apex"].zone_id == "shop-zone-id"
+    error_message = "a zone apex must be created in its own zone"
+  }
+}
+
+run "hostname_outside_the_account_fails" {
+  command = plan
+  variables {
+    apps_file = "tests/fixtures/unknown-zone.yaml"
+  }
+  expect_failures = [terraform_data.apps_guard]
+}
+
+run "released_app_is_exposed_like_any_other" {
+  command = plan
+  variables {
+    apps_file = "tests/fixtures/released.yaml"
+  }
+  assert {
+    condition     = cloudflare_zero_trust_tunnel_cloudflared_config.homeserver.config.ingress[0].service == "http://shop-api:3000"
+    error_message = "a released app must be routed like any other"
+  }
+  assert {
+    condition     = length(cloudflare_zero_trust_access_application.app) == 0
+    error_message = "a public released app must not get an Access application"
+  }
 }

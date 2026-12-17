@@ -1,0 +1,559 @@
+#!/usr/bin/env python3
+"""Deploy the apps that publish their own image, as declared under `release` in apps.yaml."""
+import argparse
+import contextlib
+import dataclasses
+import datetime
+import fcntl
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path, PurePosixPath
+
+CONFIG_DIR = Path("/etc/homeserver/releases")
+SETTINGS_FILE = Path("/etc/homeserver/release.env")
+STATE_DIR = Path("/var/lib/homeserver/releases")
+BACKUP_LOCK = Path("/run/homeserver-backup.lock")
+RAW_GITHUB = "https://raw.githubusercontent.com"
+REVISION_LABEL = "org.opencontainers.image.revision"
+SOURCE_LABEL = "org.opencontainers.image.source"
+RESERVED_KEYS = ("COMPOSE_FILE", "RELEASE_IMAGE", "RELEASE_COMMIT")
+TUNNEL_NETWORK = "tunnel"
+COMPOSE_FILE = "compose.yaml"
+ENV_FILE = ".env"
+PREVIOUS_DIR = ".previous"
+ERROR_TAIL_LINES = 20
+HTTP_TIMEOUT_SECONDS = 30
+HEALTH_TIMEOUT_SECONDS = 300
+HEALTH_POLL_SECONDS = 3
+
+
+class TransientError(Exception):
+    """A problem outside the release itself, such as the network; the next run tries again."""
+
+
+class ReleaseError(Exception):
+    """This release cannot run; it is recorded and skipped until something changes."""
+
+
+@dataclasses.dataclass(frozen=True)
+class AppConfig:
+    name: str
+    directory: Path
+    repository: str
+    branch: str
+    image: str
+    compose: str
+    env: str
+    env_example: str | None = None
+    hook: str | None = None
+    notify: str | None = None
+    files: tuple = ()
+    tunnel_service: str | None = None
+    allowed_host_ips: tuple = ("127.0.0.1",)
+
+    @classmethod
+    def load(cls, path: Path) -> "AppConfig":
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw["directory"] = Path(raw["directory"])
+        raw["files"] = tuple(raw.get("files") or ())
+        raw["allowed_host_ips"] = tuple(raw.get("allowed_host_ips") or ("127.0.0.1",))
+        return cls(**raw)
+
+    @property
+    def installed_files(self) -> dict:
+        """Where each file from the app repository goes, relative to the app directory."""
+        files = {COMPOSE_FILE: self.compose}
+        for path in (self.hook, self.notify, *self.files):
+            if path:
+                files[path] = path
+        return files
+
+
+@dataclasses.dataclass(frozen=True)
+class Target:
+    image: str
+    commit: str
+    env_hash: str
+    encrypted_env: bytes = dataclasses.field(default=b"", repr=False, compare=False)
+    source: str = ""
+
+    @property
+    def id(self) -> str:
+        return f"{self.image}|{self.env_hash}"
+
+
+def now() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+
+
+def tail(text: str, lines: int = ERROR_TAIL_LINES) -> str:
+    return "\n".join(text.strip().splitlines()[-lines:])
+
+
+def parse_dotenv(text: str) -> dict:
+    values = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        line = line.removeprefix("export ").strip()
+        key, separator, value = line.partition("=")
+        if not separator:
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        values[key.strip()] = value
+    return values
+
+
+def image_repository(reference: str) -> str:
+    if "@" in reference:
+        return reference.split("@", 1)[0]
+    head, _, last = reference.rpartition("/")
+    name = last.split(":", 1)[0]
+    return f"{head}/{name}" if head else name
+
+
+def pin_reference(repository: str, pin: str) -> str:
+    if "/" in pin:
+        return pin
+    if pin.startswith("sha256:"):
+        return f"{repository}@{pin}"
+    return f"{repository}:{pin}"
+
+
+def is_safe_relative(path: str) -> bool:
+    pure = PurePosixPath(path)
+    return bool(pure.parts) and not pure.is_absolute() and ".." not in pure.parts
+
+
+def check_env(values: dict, required_keys: list) -> list:
+    errors = [f"{key} is set by the server and must not be in the env file" for key in RESERVED_KEYS if key in values]
+    missing = [key for key in required_keys if key not in values and key not in RESERVED_KEYS]
+    if missing:
+        errors.append(f"the env file lacks keys from the example: {', '.join(missing)}")
+    return errors
+
+
+def check_compose(config: dict, allowed_host_ips: tuple, tunnel_service: str | None) -> list:
+    errors = []
+    services = config.get("services") or {}
+    for name, service in services.items():
+        for port in service.get("ports") or []:
+            if port.get("published") and port.get("host_ip") not in allowed_host_ips:
+                errors.append(
+                    f"service {name} publishes port {port.get('published')} on "
+                    f"{port.get('host_ip') or 'every address'}; bind it to one of {', '.join(allowed_host_ips)}"
+                )
+    if tunnel_service:
+        tunnel_keys = {
+            key
+            for key, network in (config.get("networks") or {}).items()
+            if (network or {}).get("name") == TUNNEL_NETWORK and (network or {}).get("external")
+        }
+        reachable = any(
+            key in tunnel_keys and (name == tunnel_service or tunnel_service in ((attachment or {}).get("aliases") or []))
+            for name, service in services.items()
+            for key, attachment in (service.get("networks") or {}).items()
+        )
+        if not reachable:
+            errors.append(
+                f"no service answers as {tunnel_service} on the external network '{TUNNEL_NETWORK}'; "
+                "join it with that name or alias"
+            )
+    return errors
+
+
+def parse_compose_ps(output: str) -> list:
+    output = output.strip()
+    if not output:
+        return []
+    if output.startswith("["):
+        return json.loads(output)
+    return [json.loads(line) for line in output.splitlines() if line.strip()]
+
+
+def health_problems(containers: list) -> tuple:
+    """Split containers into failures and those still starting; a one-shot container that exited 0 is done."""
+    failed, waiting = [], []
+    for container in containers:
+        name = container.get("Service") or container.get("Name")
+        state = container.get("State")
+        health = container.get("Health") or ""
+        if state == "exited":
+            if container.get("ExitCode", 0) != 0:
+                failed.append(f"{name} exited with code {container.get('ExitCode')}")
+        elif state in ("restarting", "dead") or health == "unhealthy":
+            failed.append(f"{name} is {health or state}")
+        elif state != "running" or health not in ("", "healthy"):
+            waiting.append(f"{name} is {health or state}")
+    return failed, waiting
+
+
+def render_env(decrypted: str, target: Target) -> str:
+    return f"{decrypted.rstrip()}\nRELEASE_IMAGE={target.image}\nRELEASE_COMMIT={target.commit}\n"
+
+
+class Runner:
+    def __call__(self, args: list, cwd: Path | None = None, env: dict | None = None, stdin: str | None = None):
+        return subprocess.run(args, cwd=cwd, env=env, input=stdin, capture_output=True, text=True, check=False)
+
+
+class GitHubFiles:
+    def __init__(self, token: str = ""):
+        self.token = token
+
+    def __call__(self, repository: str, ref: str, path: str) -> bytes:
+        request = urllib.request.Request(f"{RAW_GITHUB}/{repository}/{ref}/{path}")
+        if self.token:
+            request.add_header("Authorization", f"Bearer {self.token}")
+        try:
+            with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT_SECONDS) as response:
+                return response.read()
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                raise ReleaseError(f"{path} does not exist at {ref} in {repository}") from error
+            raise TransientError(f"GitHub answered {error.code} for {path} at {ref}") from error
+        except (urllib.error.URLError, TimeoutError) as error:
+            raise TransientError(f"cannot reach GitHub for {path}: {error}") from error
+
+
+class StateStore:
+    def __init__(self, directory: Path):
+        self.directory = directory
+
+    def load(self, app: str) -> dict:
+        path = self.directory / f"{app}.json"
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+    def save(self, app: str, state: dict) -> None:
+        self.directory.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", dir=self.directory, delete=False, encoding="utf-8") as handle:
+            json.dump(state, handle, indent=2, sort_keys=True)
+        os.replace(handle.name, self.directory / f"{app}.json")
+
+
+@contextlib.contextmanager
+def exclusive_lock(path: Path, busy_message: str):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise TransientError(busy_message) from error
+        yield
+
+
+class Releaser:
+    def __init__(self, config: AppConfig, settings: dict, run, fetch, store, lock, log=print,
+                 clock=time.monotonic, sleep=time.sleep):
+        self.config = config
+        self.clock = clock
+        self.sleep = sleep
+        self.settings = settings
+        self.run = run
+        self.fetch = fetch
+        self.store = store
+        self.lock = lock
+        self.log = lambda message: log(f"{config.name}: {message}")
+
+    def sync(self, force: bool = False) -> bool:
+        state = self.store.load(self.config.name)
+        target = self.resolve_target(state.get("pin") or self.config.image)
+        if (state.get("deployed") or {}).get("id") == target.id:
+            self.log(f"up to date at {target.commit[:7]}")
+            return True
+        if not force and (state.get("failed") or {}).get("id") == target.id:
+            self.log(f"skipping {target.commit[:7]}, it failed before; run retry to try again")
+            return True
+        self.log(f"deploying {target.commit[:7]} ({target.image})")
+        try:
+            with tempfile.TemporaryDirectory(prefix=f"{self.config.name}-") as staging:
+                installed = self.prepare(Path(staging), target)
+                with self.lock():
+                    self.activate(Path(staging), installed, target)
+        except ReleaseError as error:
+            state["failed"] = {"id": target.id, "commit": target.commit, "image": target.image, "at": now(), "error": str(error)}
+            self.store.save(self.config.name, state)
+            self.log(f"failed: {error}")
+            self.notify(f"🚫 {self.config.name}: bản {target.commit[:7]} không chạy được, vẫn giữ bản cũ.\n{tail(str(error), 8)}")
+            return False
+        state["deployed"] = {"id": target.id, "commit": target.commit, "image": target.image, "at": now()}
+        state.pop("failed", None)
+        self.store.save(self.config.name, state)
+        self.prune(target)
+        self.log(f"deployed {target.commit[:7]}")
+        self.notify(f"✅ {self.config.name}: đang chạy bản {target.commit[:7]}.\n{target.image}")
+        return True
+
+    def pin(self, reference: str) -> bool:
+        pinned = pin_reference(image_repository(self.config.image), reference)
+        self.resolve_image(pinned)
+        state = self.store.load(self.config.name)
+        state["pin"] = pinned
+        state.pop("failed", None)
+        self.store.save(self.config.name, state)
+        self.log(f"pinned to {pinned}; automatic updates stop until unpin")
+        return self.sync(force=True)
+
+    def unpin(self) -> bool:
+        state = self.store.load(self.config.name)
+        state.pop("pin", None)
+        self.store.save(self.config.name, state)
+        self.log(f"following {self.config.image} again")
+        return self.sync()
+
+    def status(self) -> str:
+        state = self.store.load(self.config.name)
+        deployed = state.get("deployed") or {}
+        failed = state.get("failed") or {}
+        lines = [
+            f"{self.config.name}",
+            f"  follows   {state.get('pin') or self.config.image} ({'pinned' if state.get('pin') else 'automatic'})",
+            f"  running   {deployed.get('commit', '-')[:7]} since {deployed.get('at', '-')}",
+        ]
+        if failed:
+            lines.append(f"  failed    {failed['commit'][:7]} at {failed['at']}: {failed['error'].splitlines()[0]}")
+        return "\n".join(lines)
+
+    def resolve_image(self, reference: str) -> tuple:
+        pulled = self.run(["docker", "pull", "--quiet", reference])
+        if pulled.returncode != 0:
+            raise TransientError(f"cannot pull {reference}: {tail(pulled.stderr, 3)}")
+        inspected = self.run(["docker", "image", "inspect", "--format", "{{json .}}", reference])
+        if inspected.returncode != 0:
+            raise TransientError(f"cannot inspect {reference}: {tail(inspected.stderr, 3)}")
+        details = json.loads(inspected.stdout)
+        repository = image_repository(reference)
+        digests = [digest for digest in details.get("RepoDigests") or [] if digest.startswith(f"{repository}@")]
+        labels = (details.get("Config") or {}).get("Labels") or {}
+        if not digests:
+            raise ReleaseError(f"{reference} has no digest from {repository}")
+        if not labels.get(REVISION_LABEL):
+            raise ReleaseError(f"{reference} has no {REVISION_LABEL} label, so its commit is unknown")
+        return digests[0], labels[REVISION_LABEL], labels.get(SOURCE_LABEL, "")
+
+    def resolve_target(self, reference: str) -> Target:
+        image, commit, source = self.resolve_image(reference)
+        encrypted = self.fetch(self.config.repository, f"refs/heads/{self.config.branch}", self.config.env)
+        return Target(
+            image=image,
+            commit=commit,
+            env_hash=hashlib.sha256(encrypted).hexdigest(),
+            encrypted_env=encrypted,
+            source=source,
+        )
+
+    def prepare(self, staging: Path, target: Target) -> list:
+        for destination, source in self.config.installed_files.items():
+            path = staging / destination
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(self.fetch(self.config.repository, target.commit, source))
+        required = []
+        if self.config.env_example:
+            example = self.fetch(self.config.repository, target.commit, self.config.env_example)
+            required = list(parse_dotenv(example.decode("utf-8")))
+        decrypted = self.decrypt(target.encrypted_env)
+        errors = check_env(parse_dotenv(decrypted), required)
+        if errors:
+            raise ReleaseError("\n".join(errors))
+        env_path = staging / ENV_FILE
+        env_path.write_text(render_env(decrypted, target), encoding="utf-8")
+        env_path.chmod(0o600)
+        rendered = self.run(
+            ["docker", "compose", "--project-directory", str(staging), "--env-file", str(env_path),
+             "-f", str(staging / COMPOSE_FILE), "config", "--format", "json"]
+        )
+        if rendered.returncode != 0:
+            raise ReleaseError(f"the compose file is invalid:\n{tail(rendered.stderr)}")
+        errors = check_compose(json.loads(rendered.stdout), self.config.allowed_host_ips, self.config.tunnel_service)
+        if errors:
+            raise ReleaseError("\n".join(errors))
+        return [*self.config.installed_files, ENV_FILE]
+
+    def decrypt(self, encrypted: bytes) -> str:
+        with tempfile.NamedTemporaryFile(suffix=".env") as handle:
+            handle.write(encrypted)
+            handle.flush()
+            decrypted = self.run(
+                ["sops", "decrypt", "--input-type", "dotenv", "--output-type", "dotenv", handle.name],
+                env={**os.environ, "SOPS_AGE_KEY_FILE": self.settings["SOPS_AGE_KEY_FILE"]},
+            )
+        if decrypted.returncode != 0:
+            raise ReleaseError(f"cannot decrypt {self.config.env}: {tail(decrypted.stderr, 3)}")
+        return decrypted.stdout
+
+    def activate(self, staging: Path, installed: list, target: Target) -> None:
+        directory = self.config.directory
+        previous = directory / PREVIOUS_DIR
+        directory.mkdir(parents=True, exist_ok=True)
+        shutil.rmtree(previous, ignore_errors=True)
+        had_release = (directory / COMPOSE_FILE).exists()
+        for relative in installed:
+            current = directory / relative
+            if current.exists():
+                (previous / relative).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(current, previous / relative)
+        self.install(staging, installed)
+        try:
+            self.compose_step(["pull", "--quiet"], "pulling the images")
+            if self.config.hook:
+                self.step(["bash", self.config.hook], "the release hook", target)
+            else:
+                self.compose_step(["up", "-d", "--remove-orphans"], "starting the containers")
+            self.wait_until_healthy()
+        except ReleaseError:
+            if not had_release:
+                self.run(["docker", "compose", "down", "--remove-orphans"], cwd=directory)
+            self.restore(previous, installed)
+            if had_release:
+                restarted = self.run(["docker", "compose", "up", "-d", "--remove-orphans"], cwd=directory)
+                self.log("previous release restarted" if restarted.returncode == 0 else f"previous release did not restart: {tail(restarted.stderr, 3)}")
+            raise
+
+    def install(self, staging: Path, installed: list) -> None:
+        executables = {self.config.hook, self.config.notify}
+        owner = self.config.directory.stat()
+        for relative in installed:
+            destination = self.config.directory / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(staging / relative, destination)
+            os.chown(destination, owner.st_uid, owner.st_gid)
+            if relative == ENV_FILE:
+                destination.chmod(0o600)
+            elif relative in executables:
+                destination.chmod(0o755)
+            else:
+                destination.chmod(0o644)
+
+    def restore(self, previous: Path, installed: list) -> None:
+        for relative in installed:
+            backup = previous / relative
+            current = self.config.directory / relative
+            if backup.exists():
+                shutil.copy2(backup, current)
+            else:
+                current.unlink(missing_ok=True)
+
+    def wait_until_healthy(self) -> None:
+        deadline = self.clock() + HEALTH_TIMEOUT_SECONDS
+        while True:
+            listed = self.run(["docker", "compose", "ps", "--all", "--format", "json"], cwd=self.config.directory)
+            if listed.returncode != 0:
+                raise ReleaseError(f"cannot list the containers: {tail(listed.stderr, 3)}")
+            containers = parse_compose_ps(listed.stdout)
+            if not containers:
+                raise ReleaseError("no container is running after the release")
+            failed, waiting = health_problems(containers)
+            if failed:
+                raise ReleaseError("containers failed:\n" + "\n".join(failed) + self.recent_logs())
+            if not waiting:
+                return
+            if self.clock() >= deadline:
+                raise ReleaseError(
+                    f"not healthy after {HEALTH_TIMEOUT_SECONDS}s:\n" + "\n".join(waiting) + self.recent_logs()
+                )
+            self.sleep(HEALTH_POLL_SECONDS)
+
+    def recent_logs(self) -> str:
+        logs = self.run(["docker", "compose", "logs", "--no-color", "--tail", str(ERROR_TAIL_LINES)], cwd=self.config.directory)
+        return f"\n{tail(logs.stdout + logs.stderr)}" if logs.stdout or logs.stderr else ""
+
+    def compose_step(self, arguments: list, description: str) -> None:
+        self.step(["docker", "compose", *arguments], description)
+
+    def step(self, args: list, description: str, target: Target | None = None) -> None:
+        env = None
+        if target:
+            env = {**os.environ, "RELEASE_IMAGE": target.image, "RELEASE_COMMIT": target.commit}
+        result = self.run(args, cwd=self.config.directory, env=env)
+        for line in (result.stdout + result.stderr).strip().splitlines():
+            self.log(line)
+        if result.returncode != 0:
+            raise ReleaseError(f"{description} failed:\n{tail(result.stdout + result.stderr)}")
+
+    def prune(self, target: Target) -> None:
+        if not target.source:
+            return
+        self.run(["docker", "image", "prune", "--all", "--force", "--filter", f"label={SOURCE_LABEL}={target.source}"])
+
+    def notify(self, message: str) -> None:
+        script = self.config.directory / self.config.notify if self.config.notify else None
+        if not script or not script.exists():
+            return
+        env_path = self.config.directory / ENV_FILE
+        app_env = parse_dotenv(env_path.read_text(encoding="utf-8")) if env_path.exists() else {}
+        sent = self.run(["bash", str(script)], cwd=self.config.directory, env={**os.environ, **app_env}, stdin=message)
+        if sent.returncode != 0:
+            self.log(f"notify failed: {tail(sent.stderr, 3)}")
+
+
+def load_configs(names: list) -> list:
+    configs = [AppConfig.load(path) for path in sorted(CONFIG_DIR.glob("*.json"))]
+    unknown = sorted(set(names) - {config.name for config in configs})
+    if unknown:
+        raise SystemExit(f"unknown app: {', '.join(unknown)}")
+    return [config for config in configs if not names or config.name in names]
+
+
+def releaser(config: AppConfig, settings: dict) -> Releaser:
+    return Releaser(
+        config,
+        settings,
+        run=Runner(),
+        fetch=GitHubFiles(settings.get("GITHUB_TOKEN", "")),
+        store=StateStore(STATE_DIR),
+        lock=lambda: exclusive_lock(BACKUP_LOCK, "a backup or restore is running"),
+    )
+
+
+def main(argv: list | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="homeserver-release", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("sync", help="deploy every app whose image or env changed").add_argument("apps", nargs="*")
+    commands.add_parser("status", help="show what each app runs").add_argument("apps", nargs="*")
+    pin = commands.add_parser("pin", help="run one image and stop following new ones")
+    pin.add_argument("app")
+    pin.add_argument("reference", help="a tag such as sha-1a2b3c4, a sha256: digest, or a full image reference")
+    commands.add_parser("unpin", help="follow new images again").add_argument("app")
+    commands.add_parser("retry", help="try a release that failed before").add_argument("app")
+    arguments = parser.parse_args(argv)
+
+    settings = parse_dotenv(SETTINGS_FILE.read_text(encoding="utf-8")) if SETTINGS_FILE.exists() else {}
+    names = getattr(arguments, "apps", None) or ([arguments.app] if hasattr(arguments, "app") else [])
+    ok = True
+    for config in load_configs(names):
+        app = releaser(config, settings)
+        if arguments.command == "status":
+            print(app.status())
+            continue
+        try:
+            with exclusive_lock(Path(f"/run/homeserver-release-{config.name}.lock"), "another sync is running"):
+                if arguments.command == "sync":
+                    ok &= app.sync()
+                elif arguments.command == "pin":
+                    ok &= app.pin(arguments.reference)
+                elif arguments.command == "unpin":
+                    ok &= app.unpin()
+                elif arguments.command == "retry":
+                    ok &= app.sync(force=True)
+        except TransientError as error:
+            print(f"{config.name}: will try again later: {error}", file=sys.stderr)
+            ok = False
+        except ReleaseError as error:
+            print(f"{config.name}: {error}", file=sys.stderr)
+            ok = False
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
