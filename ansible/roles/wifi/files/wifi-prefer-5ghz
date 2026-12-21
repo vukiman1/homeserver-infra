@@ -1,0 +1,68 @@
+#!/bin/bash
+# wpa_supplicant stays on whatever saved network it joined last, so after a
+# router reboot the server can sit on the 2.4 GHz fallback for days. This moves
+# it back to the preferred 5 GHz network once that network is in range again.
+#
+# SSIDs are compared the way wpa_cli prints them (non-ASCII bytes as \xNN).
+set -u
+
+iface=${WIFI_INTERFACE:?WIFI_INTERFACE is not set}
+want=${WIFI_PREFERRED_SSID:?WIFI_PREFERRED_SSID is not set}
+min_signal=${WIFI_MIN_SIGNAL:--75}
+failed_mark=/run/wifi-prefer-5ghz.failed
+retry_after_minutes=30
+
+wpa() { wpa_cli -i "$iface" "$@"; }
+# systemd puts stdout in the journal under the tag wifi-prefer-5ghz.
+log() { echo "$*"; }
+field() { sed -n "s/^$1=//p" <<<"$2"; }
+
+# No supplicant on this interface (cable in use, Wi-Fi off): nothing to do.
+status=$(wpa status 2>/dev/null) || exit 0
+current=$(field ssid "$status")
+
+# Only act on a working connection to another network; while wpa_supplicant
+# is still scanning or associating it is already choosing a network itself.
+[ "$(field wpa_state "$status")" = COMPLETED ] || exit 0
+[ "$current" = "$want" ] && exit 0
+
+# A failed attempt drops the connection for up to 20 s; don't repeat it often.
+if [ -n "$(find "$failed_mark" -mmin -"$retry_after_minutes" 2>/dev/null)" ]; then
+  exit 0
+fi
+
+id=$(wpa list_networks | awk -F'\t' -v s="$want" 'NR > 1 && $2 == s { print $1; exit }')
+if [ -z "$id" ]; then
+  log "$want is not a saved network on $iface"
+  exit 1
+fi
+
+wpa scan >/dev/null
+sleep 8
+signal=$(wpa scan_results \
+  | awk -F'\t' -v s="$want" 'NR > 1 && $5 == s && $2 >= 4900 { print $3 }' \
+  | sort -n | tail -1)
+if [ -z "$signal" ] || [ "$signal" -lt "$min_signal" ]; then
+  exit 0
+fi
+
+log "on $current, moving to $want ($signal dBm)"
+# select_network disables every other network; enable them again whatever
+# happens, so wpa_supplicant can fall back if the move fails.
+trap 'wpa enable_network all >/dev/null' EXIT
+trap 'exit 1' INT TERM
+wpa select_network "$id" >/dev/null
+
+for _ in $(seq 20); do
+  sleep 1
+  status=$(wpa status)
+  if [ "$(field wpa_state "$status")" = COMPLETED ] && [ "$(field ssid "$status")" = "$want" ]; then
+    rm -f "$failed_mark"
+    log "joined $want"
+    exit 0
+  fi
+done
+
+touch "$failed_mark"
+log "could not join $want; falling back, next try in $retry_after_minutes minutes"
+exit 1

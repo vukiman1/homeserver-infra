@@ -9,3 +9,4 @@ all:
       vpn_interface: tailscale0
       apps_dir: /home/kiman/apps
       apps_skip: []
+      wifi_preferred_ssid: Bo 5Ghz

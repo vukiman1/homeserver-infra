@@ -1,0 +1,4 @@
+---
+wifi_interface: wlp1s0
+# Weakest 5 GHz signal worth leaving the fallback network for.
+wifi_min_signal_dbm: -75
