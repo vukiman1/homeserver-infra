@@ -1,0 +1,10 @@
+[Unit]
+Description=Move the Wi-Fi back to the preferred 5 GHz network
+
+[Service]
+Type=oneshot
+Environment="WIFI_INTERFACE={{ wifi_interface }}"
+Environment="WIFI_PREFERRED_SSID={{ wifi_preferred_ssid }}"
+Environment="WIFI_MIN_SIGNAL={{ wifi_min_signal_dbm }}"
+ExecStart=/usr/local/sbin/wifi-prefer-5ghz
+TimeoutStartSec=60

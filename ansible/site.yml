@@ -36,4 +36,5 @@
     - { role: apps, tags: [apps] }
     - { role: releases, tags: [releases] }
     - { role: thermal, tags: [thermal] }
+    - { role: wifi, tags: [wifi], when: wifi_preferred_ssid is defined }
     - { role: heartbeat, tags: [heartbeat] }

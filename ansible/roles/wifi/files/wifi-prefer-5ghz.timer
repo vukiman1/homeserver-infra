@@ -1,0 +1,10 @@
+[Unit]
+Description=Check every 3 minutes that the Wi-Fi is on the preferred 5 GHz network
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=3min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
