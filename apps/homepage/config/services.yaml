@@ -6,6 +6,25 @@
         siteMonitor: http://udemy-studio:8765/
         server: local
         container: udemy-studio
+    - Verification Mailbox:
+        icon: mdi-email-check-#38bdf8
+        href: https://mail-api.kimandev.site/dashboard
+        description: Email aliases and codes
+        siteMonitor: http://verification-mailbox:8080/healthz
+        server: local
+        container: verification-mailbox-verification-mailbox-1
+    - Tử Vi Miễn Phí:
+        icon: mdi-yin-yang-#fbbf24
+        href: https://xemtuvimienphi.top
+        description: Free horoscope site
+        siteMonitor: http://tuvimienphi-backend:3000/health/readiness
+        server: local
+        container: tuvimienphi-prod-backend-1
+    - Kimanlab:
+        icon: mdi-home-#a78bfa
+        href: https://kimanlab.online
+        description: Landing page
+        siteMonitor: https://kimanlab.online
 
 - System:
     - Beszel:
