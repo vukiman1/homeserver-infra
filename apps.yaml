@@ -62,3 +62,17 @@ apps:
       service: verification-mailbox:8080
       access: public
       private_path: /dashboard
+
+  - name: dinner-planner
+    data: [data]
+    release:
+      repository: vukiman1/dinner-planner
+      branch: main
+      image: ghcr.io/vukiman1/dinner-planner:latest
+      compose: docker-compose.prod.yml
+      env: prod.enc.env
+      env_example: .env.prod.example
+    expose:
+      hostname: dinner.kimanlab.online
+      service: dinner-planner:3001
+      access: public

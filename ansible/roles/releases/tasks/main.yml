@@ -52,6 +52,19 @@
     label: "{{ app.name }}"
   become: true
 
+# Released containers run as the owner of the apps, and Docker would create missing bind mounts as root.
+- name: Create the data directories of each released app
+  ansible.builtin.file:
+    path: "{{ apps_dir }}/{{ item.0.name }}/{{ item.1 }}"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0755"
+  loop: "{{ released_apps | subelements('data', skip_missing=True) }}"
+  loop_control:
+    label: "{{ item.0.name }}/{{ item.1 }}"
+  become: true
+
 - name: Describe each released app
   ansible.builtin.template:
     src: app.json.j2
