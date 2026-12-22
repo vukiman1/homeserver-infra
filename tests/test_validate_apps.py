@@ -52,6 +52,20 @@ def test_access_value_must_be_exact(tmp_path, access):
     assert validate(tree(tmp_path, expose={"access": access}))
 
 
+def test_public_app_may_keep_one_path_private(tmp_path):
+    assert validate(tree(tmp_path, expose={"access": "public", "private_path": "/dashboard"})) == []
+
+
+@pytest.mark.parametrize("path", ["dashboard", "/", "/Dashboard", "/dashboard/", "/a*", "/dashboard\n", "", None])
+def test_private_path_must_be_a_plain_path(tmp_path, path):
+    assert "private_path" in " ".join(validate(tree(tmp_path, expose={"access": "public", "private_path": path})))
+
+
+@pytest.mark.parametrize("access", [{}, {"access": "private"}])
+def test_private_path_needs_a_public_app(tmp_path, access):
+    assert "private_path" in " ".join(validate(tree(tmp_path, expose={**access, "private_path": "/dashboard"})))
+
+
 def test_unknown_app_key_is_rejected(tmp_path):
     entry = {**app_entry(tmp_path), "exposed": {}}
     assert "exposed" in " ".join(validate(write_apps(tmp_path, entry)))

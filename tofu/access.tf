@@ -25,7 +25,7 @@ resource "cloudflare_zero_trust_access_application" "app" {
 
   account_id                = var.account_id
   name                      = each.key
-  domain                    = each.value.hostname
+  domain                    = each.value
   type                      = "self_hosted"
   session_duration          = "24h"
   allowed_idps              = local.login_methods[*].id

@@ -61,3 +61,4 @@ apps:
       hostname: mail-api.kimandev.site
       service: verification-mailbox:8080
       access: public
+      private_path: /dashboard

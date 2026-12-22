@@ -67,6 +67,37 @@ run "public_has_dns_without_access" {
   }
 }
 
+run "private_path_protects_only_that_path" {
+  command = plan
+  variables {
+    apps_file = "tests/fixtures/private-path.yaml"
+  }
+  assert {
+    condition     = cloudflare_zero_trust_access_application.app["blog"].domain == "blog.kimanlab.online/dashboard"
+    error_message = "Access must cover the private path of a public app"
+  }
+  assert {
+    condition     = length(cloudflare_zero_trust_access_policy.allowed_emails) == 1
+    error_message = "the private path must be limited to the allowed emails"
+  }
+}
+
+run "private_path_on_private_app_fails" {
+  command = plan
+  variables {
+    apps_file = "tests/fixtures/private-path-on-private-app.yaml"
+  }
+  expect_failures = [terraform_data.apps_guard]
+}
+
+run "null_private_path_fails" {
+  command = plan
+  variables {
+    apps_file = "tests/fixtures/null-private-path.yaml"
+  }
+  expect_failures = [terraform_data.apps_guard]
+}
+
 run "only_listed_emails_are_allowed" {
   command = plan
   variables {
