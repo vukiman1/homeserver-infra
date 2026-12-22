@@ -78,9 +78,13 @@ class FakeDocker:
         return [call for call in self.calls if all(word in call["args"] for word in words)]
 
 
+BRANCH_COMMIT = "c" * 40
+
+
 class FakeGitHub:
     def __init__(self, files):
         self.files = files
+        self.head = BRANCH_COMMIT
         self.requests = []
 
     def __call__(self, repository, ref, path):
@@ -88,6 +92,10 @@ class FakeGitHub:
         if path not in self.files:
             raise release.ReleaseError(f"{path} does not exist at {ref} in {repository}")
         return self.files[path]
+
+    def branch_commit(self, repository, branch):
+        assert branch == "main"
+        return self.head
 
 
 class MemoryStore:
@@ -140,7 +148,12 @@ def store():
 
 
 @pytest.fixture
-def make_releaser(config, docker, github, store):
+def mails():
+    return []
+
+
+@pytest.fixture
+def make_releaser(config, docker, github, store, mails):
     def make(**overrides):
         clock = iter(range(0, 10_000, release.HEALTH_POLL_SECONDS))
         options = {
@@ -150,6 +163,7 @@ def make_releaser(config, docker, github, store):
             "fetch": github,
             "store": store,
             "lock": contextlib.nullcontext,
+            "send_mail": lambda subject, body: mails.append((subject, body)),
             "log": lambda message: None,
             "clock": lambda: next(clock),
             "sleep": lambda seconds: None,
@@ -179,8 +193,8 @@ def test_files_come_from_the_image_commit_and_env_from_the_branch(make_releaser,
 
     assert (docker.commit, "deploy/compose.yaml") in github.requests
     assert (docker.commit, ".env.example") in github.requests
-    assert ("refs/heads/main", "deploy/prod.enc.env") in github.requests
-    assert ("refs/heads/main", "deploy/compose.yaml") not in github.requests
+    assert (BRANCH_COMMIT, "deploy/prod.enc.env") in github.requests
+    assert (BRANCH_COMMIT, "deploy/compose.yaml") not in github.requests
 
 
 def test_unchanged_release_is_not_deployed_again(make_releaser, docker):
@@ -277,7 +291,8 @@ def test_registry_outage_is_transient(make_releaser, docker, store):
     assert store.states == {}
 
 
-def test_invalid_env_is_recorded_without_touching_the_app(make_releaser, config, docker, store):
+def test_invalid_env_is_recorded_without_touching_the_app(make_releaser, config, docker, github, store):
+    github.head = docker.commit
     docker.decrypted = "COMPOSE_FILE=other.yaml\n"
 
     assert not make_releaser().sync()
@@ -294,6 +309,92 @@ def test_success_and_failure_are_notified_with_the_app_env(make_releaser, docker
     assert notified["args"][1].endswith("tools/notify.sh")
     assert notified["env"]["ZALO_CHAT_ID"] == "1"
     assert "a" * 7 in notified["stdin"]
+
+
+def without_script(config):
+    return release.AppConfig(**{**config.__dict__, "notify": None})
+
+
+def test_failure_and_recovery_are_mailed_when_the_app_has_no_script(make_releaser, config, docker, mails):
+    docker.fail("up -d")
+    make_releaser(config=without_script(config)).sync()
+    make_releaser(config=without_script(config)).sync()
+
+    assert len(mails) == 1
+    assert "shop" in mails[0][0] and "boom" in mails[0][1]
+
+    docker.failures.clear()
+    make_releaser(config=without_script(config)).sync(force=True)
+    assert len(mails) == 2
+
+
+def test_routine_success_is_not_mailed(make_releaser, config, mails):
+    assert make_releaser(config=without_script(config)).sync()
+    assert mails == []
+
+
+def test_failure_is_mailed_only_when_the_app_script_cannot_report_it(make_releaser, docker, mails):
+    make_releaser().sync()
+    docker.digest = "sha256:" + "2" * 64
+    docker.fail("up -d")
+    make_releaser().sync()
+    assert mails == []
+
+    docker.fail("notify.sh")
+    make_releaser().sync(force=True)
+    assert len(mails) == 1
+
+
+def test_mail_outage_does_not_hide_the_failure(make_releaser, config, docker, store):
+    def refuse(subject, body):
+        raise OSError("network is down")
+
+    docker.fail("up -d")
+
+    assert not make_releaser(config=without_script(config), send_mail=refuse).sync()
+    assert "boom" in store.states["shop"]["failed"]["error"]
+
+
+def test_new_env_waits_for_its_image_then_fails(make_releaser, docker, store, monkeypatch):
+    docker.decrypted = "OTHER=1\n"
+    monkeypatch.setattr(release, "now", lambda: "2026-01-01T10:00:00+00:00")
+    with pytest.raises(release.TransientError, match="newer image"):
+        make_releaser().sync()
+    assert "failed" not in store.states["shop"]
+
+    monkeypatch.setattr(release, "now", lambda: "2026-01-01T10:21:00+00:00")
+    assert not make_releaser().sync()
+    assert "SHOP_TOKEN" in store.states["shop"]["failed"]["error"]
+    assert "waiting" not in store.states["shop"]
+
+
+def test_new_env_is_deployed_once_its_image_arrives(make_releaser, docker, github, store):
+    working_env, docker.decrypted = docker.decrypted, "OTHER=1\n"
+    with pytest.raises(release.TransientError):
+        make_releaser().sync()
+
+    docker.decrypted = working_env
+    docker.digest = "sha256:" + "2" * 64
+    docker.labels[release.REVISION_LABEL] = github.head
+
+    assert make_releaser().sync()
+    assert store.states["shop"]["deployed"]["commit"] == github.head
+    assert "waiting" not in store.states["shop"]
+
+
+@pytest.mark.parametrize("branch", ["main", "feat/a.b"])
+def test_branch_commit_is_read_from_the_git_server(monkeypatch, branch):
+    refs = (
+        b"001e# service=git-upload-pack\n0000015a" + b"a" * 40 + b" HEAD\0multi_ack symref=HEAD:refs/heads/main\n"
+        + b"0044" + b"1" * 40 + b" refs/heads/main-old\n003d" + b"2" * 40 + b" refs/heads/main\n"
+        + b"0041" + b"3" * 40 + b" refs/heads/feat/a.b\n0000"
+    )
+    github = release.GitHubFiles()
+    monkeypatch.setattr(github, "read", lambda url, authorization, description: refs)
+
+    assert github.branch_commit("owner/shop", branch) == {"main": "2", "feat/a.b": "3"}[branch] * 40
+    with pytest.raises(release.ReleaseError, match="does not exist"):
+        github.branch_commit("owner/shop", "gone")
 
 
 def test_pin_follows_a_tag_until_unpinned(make_releaser, docker, store):

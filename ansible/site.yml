@@ -10,7 +10,7 @@
       {{ (selected_apps | map(attribute='env', default=[]) | flatten) + ['HEALTHCHECKS_HEARTBEAT_URL',
          'HEALTHCHECKS_BACKUP_URL', 'RESTIC_REPOSITORY', 'RESTIC_PASSWORD',
          'BACKUP_R2_ACCESS_KEY_ID', 'BACKUP_R2_SECRET_ACCESS_KEY']
-         + (['RELEASE_AGE_KEY'] if released_apps else []) }}
+         + (['RELEASE_AGE_KEY', 'RELEASE_SMTP_USERNAME', 'RELEASE_SMTP_PASSWORD'] if released_apps else []) }}
   pre_tasks:
     - name: Validate apps.yaml and compose files
       ansible.builtin.command: "{{ ansible_playbook_python }} {{ playbook_dir }}/../scripts/validate_apps.py"

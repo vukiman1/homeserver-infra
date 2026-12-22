@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 """Deploy the apps that publish their own image, as declared under `release` in apps.yaml."""
 import argparse
+import base64
 import contextlib
 import dataclasses
 import datetime
+import email.message
 import fcntl
 import hashlib
 import json
 import os
+import re
 import shutil
+import smtplib
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -21,7 +26,10 @@ CONFIG_DIR = Path("/etc/homeserver/releases")
 SETTINGS_FILE = Path("/etc/homeserver/release.env")
 STATE_DIR = Path("/var/lib/homeserver/releases")
 BACKUP_LOCK = Path("/run/homeserver-backup.lock")
+GITHUB = "https://github.com"
 RAW_GITHUB = "https://raw.githubusercontent.com"
+SMTP_HOST = "smtp.gmail.com"
+SMTP_PORT = 587
 REVISION_LABEL = "org.opencontainers.image.revision"
 SOURCE_LABEL = "org.opencontainers.image.source"
 RESERVED_KEYS = ("COMPOSE_FILE", "RELEASE_IMAGE", "RELEASE_COMMIT")
@@ -33,6 +41,7 @@ ERROR_TAIL_LINES = 20
 HTTP_TIMEOUT_SECONDS = 30
 HEALTH_TIMEOUT_SECONDS = 300
 HEALTH_POLL_SECONDS = 3
+IMAGE_BUILD_GRACE = datetime.timedelta(minutes=20)
 
 
 class TransientError(Exception):
@@ -41,6 +50,10 @@ class TransientError(Exception):
 
 class ReleaseError(Exception):
     """This release cannot run; it is recorded and skipped until something changes."""
+
+
+class EnvMismatchError(ReleaseError):
+    """The env file does not fit this image."""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -84,6 +97,7 @@ class Target:
     env_hash: str
     encrypted_env: bytes = dataclasses.field(default=b"", repr=False, compare=False)
     source: str = ""
+    env_commit: str = ""
 
     @property
     def id(self) -> str:
@@ -213,18 +227,47 @@ class GitHubFiles:
         self.token = token
 
     def __call__(self, repository: str, ref: str, path: str) -> bytes:
-        request = urllib.request.Request(f"{RAW_GITHUB}/{repository}/{ref}/{path}")
+        return self.read(f"{RAW_GITHUB}/{repository}/{ref}/{path}", f"Bearer {self.token}", f"{path} at {ref} in {repository}")
+
+    def branch_commit(self, repository: str, branch: str) -> str:
+        """Ask the git server itself, because raw files served by branch name can be minutes old."""
+        credentials = base64.b64encode(f"x-access-token:{self.token}".encode()).decode()
+        url = f"{GITHUB}/{repository}.git/info/refs?service=git-upload-pack"
+        refs = self.read(url, f"Basic {credentials}", f"the branches of {repository}")
+        found = re.search(rb"([0-9a-f]{40}) refs/heads/" + re.escape(branch.encode()) + rb"[\n\0]", refs)
+        if not found:
+            raise ReleaseError(f"branch {branch} does not exist in {repository}")
+        return found.group(1).decode()
+
+    def read(self, url: str, authorization: str, description: str) -> bytes:
+        request = urllib.request.Request(url)
         if self.token:
-            request.add_header("Authorization", f"Bearer {self.token}")
+            request.add_header("Authorization", authorization)
         try:
             with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT_SECONDS) as response:
                 return response.read()
         except urllib.error.HTTPError as error:
             if error.code == 404:
-                raise ReleaseError(f"{path} does not exist at {ref} in {repository}") from error
-            raise TransientError(f"GitHub answered {error.code} for {path} at {ref}") from error
+                raise ReleaseError(f"{description} does not exist") from error
+            raise TransientError(f"GitHub answered {error.code} for {description}") from error
         except (urllib.error.URLError, TimeoutError) as error:
-            raise TransientError(f"cannot reach GitHub for {path}: {error}") from error
+            raise TransientError(f"cannot reach GitHub for {description}: {error}") from error
+
+
+class Mailbox:
+    def __init__(self, username: str, password: str):
+        self.username = username
+        self.password = password
+
+    def __call__(self, subject: str, body: str) -> None:
+        message = email.message.EmailMessage()
+        message["From"] = message["To"] = self.username
+        message["Subject"] = subject
+        message.set_content(body)
+        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=HTTP_TIMEOUT_SECONDS) as server:
+            server.starttls(context=ssl.create_default_context())
+            server.login(self.username, self.password)
+            server.send_message(message)
 
 
 class StateStore:
@@ -254,7 +297,7 @@ def exclusive_lock(path: Path, busy_message: str):
 
 
 class Releaser:
-    def __init__(self, config: AppConfig, settings: dict, run, fetch, store, lock, log=print,
+    def __init__(self, config: AppConfig, settings: dict, run, fetch, store, lock, send_mail, log=print,
                  clock=time.monotonic, sleep=time.sleep):
         self.config = config
         self.clock = clock
@@ -264,6 +307,7 @@ class Releaser:
         self.fetch = fetch
         self.store = store
         self.lock = lock
+        self.send_mail = send_mail
         self.log = lambda message: log(f"{config.name}: {message}")
 
     def sync(self, force: bool = False) -> bool:
@@ -282,18 +326,33 @@ class Releaser:
                 with self.lock():
                     self.activate(Path(staging), installed, target)
         except ReleaseError as error:
+            if isinstance(error, EnvMismatchError) and not force and self.is_image_still_building(state, target):
+                raise TransientError(f"the env file of {target.env_commit[:7]} waits for a newer image: {error}") from error
+            state.pop("waiting", None)
             state["failed"] = {"id": target.id, "commit": target.commit, "image": target.image, "at": now(), "error": str(error)}
             self.store.save(self.config.name, state)
             self.log(f"failed: {error}")
-            self.notify(f"🚫 {self.config.name}: bản {target.commit[:7]} không chạy được, vẫn giữ bản cũ.\n{tail(str(error), 8)}")
+            self.notify(f"🚫 {self.config.name}: bản {target.commit[:7]} không chạy được, vẫn giữ bản cũ.\n{tail(str(error), 8)}", by_mail=True)
             return False
+        recovered = "failed" in state
         state["deployed"] = {"id": target.id, "commit": target.commit, "image": target.image, "at": now()}
         state.pop("failed", None)
+        state.pop("waiting", None)
         self.store.save(self.config.name, state)
         self.prune(target)
         self.log(f"deployed {target.commit[:7]}")
-        self.notify(f"✅ {self.config.name}: đang chạy bản {target.commit[:7]}.\n{target.image}")
+        self.notify(f"✅ {self.config.name}: đang chạy bản {target.commit[:7]}.\n{target.image}", by_mail=recovered)
         return True
+
+    def is_image_still_building(self, state: dict, target: Target) -> bool:
+        if target.env_commit == target.commit:
+            return False
+        waiting = state.get("waiting") or {}
+        if waiting.get("id") != target.id:
+            waiting = state["waiting"] = {"id": target.id, "at": now()}
+            self.store.save(self.config.name, state)
+        waited = datetime.datetime.fromisoformat(now()) - datetime.datetime.fromisoformat(waiting["at"])
+        return waited < IMAGE_BUILD_GRACE
 
     def pin(self, reference: str) -> bool:
         pinned = pin_reference(image_repository(self.config.image), reference)
@@ -344,13 +403,15 @@ class Releaser:
 
     def resolve_target(self, reference: str) -> Target:
         image, commit, source = self.resolve_image(reference)
-        encrypted = self.fetch(self.config.repository, f"refs/heads/{self.config.branch}", self.config.env)
+        env_commit = self.fetch.branch_commit(self.config.repository, self.config.branch)
+        encrypted = self.fetch(self.config.repository, env_commit, self.config.env)
         return Target(
             image=image,
             commit=commit,
             env_hash=hashlib.sha256(encrypted).hexdigest(),
             encrypted_env=encrypted,
             source=source,
+            env_commit=env_commit,
         )
 
     def prepare(self, staging: Path, target: Target) -> list:
@@ -365,7 +426,7 @@ class Releaser:
         decrypted = self.decrypt(target.encrypted_env)
         errors = check_env(parse_dotenv(decrypted), required)
         if errors:
-            raise ReleaseError("\n".join(errors))
+            raise EnvMismatchError("\n".join(errors))
         env_path = staging / ENV_FILE
         env_path.write_text(render_env(decrypted, target), encoding="utf-8")
         env_path.chmod(0o600)
@@ -486,15 +547,25 @@ class Releaser:
             return
         self.run(["docker", "image", "prune", "--all", "--force", "--filter", f"label={SOURCE_LABEL}={target.source}"])
 
-    def notify(self, message: str) -> None:
+    def notify(self, message: str, by_mail: bool) -> None:
+        if self.notify_with_script(message) or not by_mail:
+            return
+        subject, _, details = message.partition("\n")
+        try:
+            self.send_mail(subject, details)
+        except (OSError, smtplib.SMTPException) as error:
+            self.log(f"mail failed: {error}")
+
+    def notify_with_script(self, message: str) -> bool:
         script = self.config.directory / self.config.notify if self.config.notify else None
         if not script or not script.exists():
-            return
+            return False
         env_path = self.config.directory / ENV_FILE
         app_env = parse_dotenv(env_path.read_text(encoding="utf-8")) if env_path.exists() else {}
         sent = self.run(["bash", str(script)], cwd=self.config.directory, env={**os.environ, **app_env}, stdin=message)
         if sent.returncode != 0:
             self.log(f"notify failed: {tail(sent.stderr, 3)}")
+        return sent.returncode == 0
 
 
 def load_configs(names: list) -> list:
@@ -513,6 +584,7 @@ def releaser(config: AppConfig, settings: dict) -> Releaser:
         fetch=GitHubFiles(settings.get("GITHUB_TOKEN", "")),
         store=StateStore(STATE_DIR),
         lock=lambda: exclusive_lock(BACKUP_LOCK, "a backup or restore is running"),
+        send_mail=Mailbox(settings.get("SMTP_USERNAME", ""), settings.get("SMTP_PASSWORD", "")),
     )
 
 
