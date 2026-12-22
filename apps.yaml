@@ -48,3 +48,16 @@ apps:
       hostname: api.xemtuvimienphi.top
       service: tuvimienphi-backend:3000
       access: public
+
+  - name: verification-mailbox
+    release:
+      repository: vukiman1/verification-mailbox
+      branch: main
+      image: ghcr.io/vukiman1/verification-mailbox:latest
+      compose: docker-compose.prod.yml
+      env: prod.enc.env
+      env_example: .env.prod.example
+    expose:
+      hostname: mail-api.kimandev.site
+      service: verification-mailbox:8080
+      access: public
