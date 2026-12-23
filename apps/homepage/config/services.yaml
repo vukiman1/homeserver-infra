@@ -6,6 +6,13 @@
         siteMonitor: http://udemy-studio:8765/
         server: local
         container: udemy-studio
+    - Dinner Planner:
+        icon: mdi-pot-steam-#426b36
+        href: https://dinner.kimanlab.online
+        description: Meals for the week
+        siteMonitor: http://dinner-planner:3001/api/health
+        server: local
+        container: dinner-planner-dinner-planner-1
     - Verification Mailbox:
         icon: mdi-email-check-#38bdf8
         href: https://mail-api.kimandev.site/dashboard
