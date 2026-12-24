@@ -1,11 +1,10 @@
 services:
   claude:
-    image: ghcr.io/vukiman1/claude-home-server:1.0.0
+    image: ghcr.io/vukiman1/claude-home-server:1.0.1
     container_name: claude
     hostname: claude
     restart: unless-stopped
     init: true
-    tty: true
     shm_size: 1gb
     # Tests and Chromium must not starve the production apps on the same machine.
     mem_limit: 4g
