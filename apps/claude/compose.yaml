@@ -1,0 +1,51 @@
+services:
+  claude:
+    image: ghcr.io/vukiman1/claude-home-server:1.0.0
+    container_name: claude
+    hostname: claude
+    restart: unless-stopped
+    init: true
+    tty: true
+    shm_size: 1gb
+    # Tests and Chromium must not starve the production apps on the same machine.
+    mem_limit: 4g
+    cpu_shares: 256
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Dev servers started by Claude, previewed over Tailscale.
+    ports:
+      - "${BIND_IP}:5170-5179:5170-5179"
+    environment:
+      REPOSITORIES: vukiman1/tuvimienphi vukiman1/dinner-planner vukiman1/cv vukiman1/bitwaddle-channel
+      GH_TOKEN: ${CLAUDE_GITHUB_TOKEN:?}
+      GIT_AUTHOR_NAME: vukiman1
+      GIT_AUTHOR_EMAIL: 74492726+vukiman1@users.noreply.github.com
+      GIT_COMMITTER_NAME: vukiman1
+      GIT_COMMITTER_EMAIL: 74492726+vukiman1@users.noreply.github.com
+    volumes:
+      - login:/home/node/.claude
+      - projects:/home/node/projects
+      - ./config/CLAUDE.md:/home/node/.claude/CLAUDE.md:ro
+
+  postgres:
+    image: postgres:17-alpine
+    container_name: postgres-claude-dev
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      # Development data only, reachable from nowhere but this compose network.
+      POSTGRES_PASSWORD: password
+    volumes:
+      - postgres:/var/lib/postgresql/data
+
+  redis:
+    image: redis:8-alpine
+    container_name: redis-claude-dev
+    restart: unless-stopped
+    mem_limit: 128m
+    command: redis-server --save "" --maxmemory 64mb --maxmemory-policy noeviction
+
+volumes:
+  login:
+  projects:
+  postgres:

@@ -7,6 +7,9 @@ apps:
       service: beszel:8090
       access: private
 
+  - name: claude
+    env: [CLAUDE_GITHUB_TOKEN]
+
   - name: cloudflared
     env: [TUNNEL_TOKEN]
 
