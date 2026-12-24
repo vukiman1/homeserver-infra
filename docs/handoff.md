@@ -77,4 +77,5 @@ Public key của `RELEASE_AGE_KEY` (đưa vào `.sops.yaml` của repo app): `ag
 - Image private từ GHCR: code chưa có phần đăng nhập registry. App tự phát hành cũng vậy: repo chuyển private thì để package GHCR public, hoặc thêm đăng nhập.
 - App tự phát hành: ai push được vào nhánh của app là chạy được container bất kỳ trên server, kể cả mount thư mục của máy. Chỉ khai báo repo mình kiểm soát.
 - Bản phát hành hỏng được ghi lại và bỏ qua; `make releases` cho thấy lỗi. Database của app được dump vào `~/apps/<name>/backup/` trước mỗi lần backup; restore là bước tay bằng `pg_restore --clean --if-exists`.
+- App `claude` dùng một fine-grained token của `vukiman1` cho mọi repo, nên ghi được cả vào các repo deploy lên server. `apps/claude/config/CLAUDE.md` dặn Claude chỉ merge khi chủ máy yêu cầu và CI đạt, không merge `homeserver-infra` và `claude-home-server`; đó là lời dặn, không phải khoá cứng. Đừng cấp thêm quyền Administration hay Workflows. Volume đăng nhập không được backup; đăng nhập lại bằng `docker exec -it claude claude-setup`.
 - Lệnh `gh` cho repo này cần `GH_TOKEN=$(gh auth token --user vukiman1)`.
