@@ -10,3 +10,4 @@ all:
       apps_dir: /home/kiman/apps
       apps_skip: []
       wifi_preferred_ssid: Bo 5Ghz
+      external_drive_uuid: 0EA2B8D8A2B8C60D

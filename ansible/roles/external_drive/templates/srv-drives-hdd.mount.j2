@@ -1,0 +1,13 @@
+[Unit]
+Description=External NTFS drive
+
+[Mount]
+What=/dev/disk/by-uuid/{{ external_drive_uuid }}
+Where=/srv/drives/hdd
+Type=ntfs3
+# No "force": a drive that was not ejected cleanly stays unmounted until it is repaired.
+Options=rw,nosuid,nodev,noexec,noatime,windows_names,uid=1000,gid=1000,dmask=0022,fmask=0133
+
+# Tied to the device, so boot does not wait for a drive that is not plugged in.
+[Install]
+WantedBy=dev-disk-by\x2duuid-{{ external_drive_uuid }}.device

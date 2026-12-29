@@ -1,0 +1,4 @@
+---
+apps_writable_directories:
+  filebrowser: [data, cache]
+  udemy-studio: [library, data]

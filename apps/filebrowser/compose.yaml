@@ -1,0 +1,25 @@
+services:
+  filebrowser:
+    image: ghcr.io/gtsteffaniak/filebrowser:2.1.1-stable
+    container_name: filebrowser
+    restart: unless-stopped
+    # Video thumbnails must not starve the other apps on the same machine.
+    mem_limit: 1g
+    cpu_shares: 256
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      FILEBROWSER_CONFIG: /home/filebrowser/config.yaml
+    volumes:
+      - ./config/config.yaml:/home/filebrowser/config.yaml:ro
+      - ./data:/home/filebrowser/data
+      - ./cache:/home/filebrowser/cache
+      # The parent directory, so a drive plugged in later shows up without a restart.
+      - /srv/drives:/srv:rslave
+    networks:
+      - tunnel
+
+networks:
+  tunnel:
+    external: true

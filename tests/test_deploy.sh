@@ -10,7 +10,7 @@ LOGIN_PASSWORD=test-only-password
 LOGIN_HEADER="Cf-Access-Authenticated-User-Email: $LOGIN_EMAIL"
 HOMEPAGE_HOST_HEADER="Host: home.kimanlab.online"
 HOMEPAGE_NETWORK=homepage_default
-SITE_MONITOR_CARDS=("Apps|Udemy Studio" "System|Beszel" "System|Dozzle")
+SITE_MONITOR_CARDS=("Apps|Udemy Studio" "Apps|FileBrowser" "System|Beszel" "System|Dozzle")
 SITE_MONITOR_UP_MAX_STATUS=403
 
 if ! vm 'test -e apps'; then
@@ -34,7 +34,7 @@ assert_unchanged_run
 pass "second run changes nothing"
 
 sleep 15
-for container in beszel beszel-agent dozzle udemy-studio homepage docker-proxy; do
+for container in beszel beszel-agent dozzle filebrowser udemy-studio homepage docker-proxy; do
   [ "$(vm "docker inspect -f '{{.State.Running}} {{.RestartCount}}' $container")" = "true 0" ] || fail "$container is not running steadily"
 done
 pass "containers running"
@@ -45,6 +45,7 @@ for port in 8090 8765; do
   [ "$listeners" = "$VM_IP:$port" ] || fail "port $port listens on '$listeners'"
 done
 [ -z "$(vm 'docker port dozzle')" ] || fail "Dozzle publishes a port, so anyone reaching it could forge the login header"
+[ -z "$(vm 'docker port filebrowser')" ] || fail "FileBrowser publishes a port, so anyone reaching it could forge the login header"
 [ -z "$(vm 'docker port homepage')" ] || fail "Homepage publishes a port, so it is reachable without the Cloudflare login"
 pass "ports bound to the bind IP only"
 
@@ -52,6 +53,11 @@ from_tunnel() { vm "docker run --rm --network tunnel $PROBE_IMAGE wget -q -O /de
 from_tunnel "http://dozzle:8080/api/version" && fail "Dozzle answered without the Cloudflare login header"
 from_tunnel "--header '$LOGIN_HEADER' http://dozzle:8080/api/version" || fail "Dozzle refused the Cloudflare login header"
 pass "Dozzle answers only requests carrying the Cloudflare login"
+
+FILES_URL="'http://filebrowser/api/resources?source=Drives&path=/'"
+from_tunnel "$FILES_URL" && fail "FileBrowser answered without the Cloudflare login header"
+from_tunnel "--header '$LOGIN_HEADER' $FILES_URL" || fail "FileBrowser refused the Cloudflare login header"
+pass "FileBrowser answers only requests carrying the Cloudflare login"
 
 vm "curl -s -o /dev/null -X POST -H 'Content-Type: application/json' -d '{\"email\":\"$LOGIN_EMAIL\",\"password\":\"$LOGIN_PASSWORD\"}' http://$VM_IP:8090/api/beszel/create-user"
 from_tunnel "--post-data '' --header '$LOGIN_HEADER' http://beszel:8090/api/collections/users/auth-refresh" || fail "Beszel ignored the Cloudflare login header"

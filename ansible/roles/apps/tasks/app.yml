@@ -31,9 +31,16 @@
     mode: "0600"
   no_log: true
 
-- name: Create the Udemy Studio directories
-  ansible.builtin.include_tasks: udemy-studio-directories.yml
-  when: app.name == 'udemy-studio'
+# These containers run as uid 1000, and Docker would create missing bind mounts as root.
+- name: "Create the writable directories of {{ app.name }}"
+  ansible.builtin.file:
+    path: "{{ apps_dir }}/{{ app.name }}/{{ item }}"
+    state: directory
+    owner: "1000"
+    group: "1000"
+    mode: "0755"
+  loop: "{{ apps_writable_directories[app.name] | default([]) }}"
+  become: true
 
 - name: "Start {{ app.name }}"
   community.docker.docker_compose_v2:

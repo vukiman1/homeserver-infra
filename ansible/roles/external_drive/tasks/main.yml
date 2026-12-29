@@ -1,0 +1,57 @@
+---
+- name: Install the disk health tools
+  ansible.builtin.apt:
+    name: smartmontools
+    install_recommends: false
+  become: true
+
+# UAS made the Realtek enclosure drop off the bus under load, taking the filesystem with it.
+- name: Use the plain USB storage driver for the enclosure
+  ansible.builtin.copy:
+    content: |
+      options usb-storage quirks=0bda:9201:u
+    dest: /etc/modprobe.d/external-drive.conf
+    mode: "0644"
+  become: true
+  notify: Rebuild the initramfs
+
+- name: Create the parent directory of the external drives
+  ansible.builtin.file:
+    path: /srv/drives
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Install the mount unit of the external drive
+  ansible.builtin.template:
+    src: srv-drives-hdd.mount.j2
+    dest: /etc/systemd/system/srv-drives-hdd.mount
+    mode: "0644"
+  become: true
+  notify: Reload systemd for the external drive
+
+- name: Reload systemd before enabling the mount
+  ansible.builtin.meta: flush_handlers
+
+- name: Mount the external drive whenever it is plugged in
+  ansible.builtin.systemd_service:
+    name: srv-drives-hdd.mount
+    enabled: true
+  become: true
+  when: not ansible_check_mode
+
+- name: Look for the external drive
+  ansible.builtin.stat:
+    path: "/dev/disk/by-uuid/{{ external_drive_uuid }}"
+  register: external_drive_device
+
+- name: Mount the external drive now if it is plugged in
+  ansible.builtin.systemd_service:
+    name: srv-drives-hdd.mount
+    state: started
+  become: true
+  when:
+    - external_drive_device.stat.exists
+    - not ansible_check_mode
