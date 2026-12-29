@@ -33,6 +33,7 @@
     - { role: docker, tags: [docker] }
     - { role: firewall, tags: [firewall], when: firewall_confirmed | default(false) | bool }
     - { role: backup, tags: [backup] }
+    - { role: external_drive, tags: [external_drive], when: external_drive_uuid is defined }
     - { role: apps, tags: [apps] }
     - { role: releases, tags: [releases] }
     - { role: thermal, tags: [thermal] }

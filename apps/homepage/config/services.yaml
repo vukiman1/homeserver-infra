@@ -6,6 +6,13 @@
         siteMonitor: http://udemy-studio:8765/
         server: local
         container: udemy-studio
+    - FileBrowser:
+        icon: filebrowser.png
+        href: https://files.kimanlab.online
+        description: Files on the external drive
+        siteMonitor: http://filebrowser:80/health
+        server: local
+        container: filebrowser
     - Dinner Planner:
         icon: mdi-pot-steam-#426b36
         href: https://dinner.kimanlab.online

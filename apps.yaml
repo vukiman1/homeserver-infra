@@ -20,6 +20,13 @@ apps:
       service: dozzle:8080
       access: private
 
+  - name: filebrowser
+    data: [data]
+    expose:
+      hostname: files.kimanlab.online
+      service: filebrowser:80
+      access: private
+
   - name: homepage
     expose:
       hostname: home.kimanlab.online

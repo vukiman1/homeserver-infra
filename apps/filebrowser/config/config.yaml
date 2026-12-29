@@ -1,0 +1,32 @@
+http:
+  port: 80
+  disableWebDAV: true
+server:
+  disableUpdateCheck: true
+  numImageProcessors: 2
+  cacheDir: /home/filebrowser/cache
+  cacheDirMaxSizeMB: 1024
+  logging:
+    - levels: info|warning|error
+  sources:
+    - path: /srv
+      name: Drives
+      config:
+        # Private sources cannot be shared through public links.
+        private: true
+        defaultEnabled: true
+        defaultPermissions:
+          view: true
+          download: true
+          modify: true
+          create: true
+          delete: true
+auth:
+  methods:
+    password:
+      enabled: false
+    # Trusted blindly, so the container must never publish a port.
+    proxy:
+      enabled: true
+      header: Cf-Access-Authenticated-User-Email
+      logoutRedirectUrl: https://files.kimanlab.online/cdn-cgi/access/logout
