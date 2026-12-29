@@ -41,3 +41,26 @@ resource "cloudflare_zero_trust_access_application" "app" {
 
   depends_on = [terraform_data.apps_guard]
 }
+
+# Access picks the application with the most specific path, so only these paths skip the login of their app
+resource "cloudflare_zero_trust_access_policy" "open" {
+  count = length(local.open_paths) > 0 ? 1 : 0
+
+  account_id = var.account_id
+  name       = "homeserver-open-paths"
+  decision   = "bypass"
+  include    = [{ everyone = {} }]
+}
+
+resource "cloudflare_zero_trust_access_application" "open_path" {
+  for_each = local.open_paths
+
+  account_id = var.account_id
+  name       = each.key
+  domain     = each.value
+  type       = "self_hosted"
+  policies   = [{ id = cloudflare_zero_trust_access_policy.open[0].id, precedence = 1 }]
+
+  # a new path must not open before the app around it is protected
+  depends_on = [terraform_data.apps_guard, cloudflare_zero_trust_access_application.app]
+}

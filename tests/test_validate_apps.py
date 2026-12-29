@@ -241,3 +241,16 @@ def test_database_of_an_app_here_is_accepted(tmp_path):
 )
 def test_bad_databases_are_rejected(tmp_path, databases):
     assert validate(released_tree(tmp_path, databases=databases))
+
+
+def test_open_paths_of_a_private_app_are_accepted(tmp_path):
+    assert validate(tree(tmp_path, expose={"access": "private", "open_paths": ["/api/hook"]})) == []
+
+
+@pytest.mark.parametrize("paths", ["/api/hook", ["/"], ["/api"], ["/api/*"], ["api/hook"], None])
+def test_open_paths_must_be_narrow(tmp_path, paths):
+    assert "open_paths" in " ".join(validate(tree(tmp_path, expose={"access": "private", "open_paths": paths})))
+
+
+def test_open_paths_need_a_private_app(tmp_path):
+    assert "open_paths" in " ".join(validate(tree(tmp_path, expose={"access": "public", "open_paths": ["/api/hook"]})))

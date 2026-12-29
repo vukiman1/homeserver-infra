@@ -262,3 +262,49 @@ run "released_app_is_exposed_like_any_other" {
     error_message = "a public released app must not get an Access application"
   }
 }
+
+run "open_paths_skip_the_login_only_there" {
+  command = plan
+  variables {
+    apps_file = "tests/fixtures/open-paths.yaml"
+  }
+  assert {
+    condition     = cloudflare_zero_trust_access_application.app["blog"].domain == "blog.kimanlab.online"
+    error_message = "the rest of the app must stay behind the login"
+  }
+  assert {
+    condition     = [for app in values(cloudflare_zero_trust_access_application.open_path) : app.domain] == ["blog.kimanlab.online/api/hook"]
+    error_message = "only the listed path may skip the login"
+  }
+  assert {
+    condition     = cloudflare_zero_trust_access_policy.open[0].decision == "bypass"
+    error_message = "an open path must bypass the login"
+  }
+}
+
+run "nothing_skips_the_login_by_default" {
+  command = plan
+  variables {
+    apps_file = "tests/fixtures/default-access.yaml"
+  }
+  assert {
+    condition     = length(cloudflare_zero_trust_access_application.open_path) == 0 && length(cloudflare_zero_trust_access_policy.open) == 0
+    error_message = "an app without open_paths must have none"
+  }
+}
+
+run "too_wide_open_path_fails" {
+  command = plan
+  variables {
+    apps_file = "tests/fixtures/open-paths-too-wide.yaml"
+  }
+  expect_failures = [terraform_data.apps_guard]
+}
+
+run "open_paths_on_public_app_fails" {
+  command = plan
+  variables {
+    apps_file = "tests/fixtures/open-paths-on-public-app.yaml"
+  }
+  expect_failures = [terraform_data.apps_guard]
+}
