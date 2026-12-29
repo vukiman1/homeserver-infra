@@ -1,6 +1,6 @@
 services:
   udemy-studio:
-    image: ghcr.io/vukiman1/udemy-studio:sha-c850926
+    image: ghcr.io/vukiman1/udemy-studio:sha-f922cfc
     container_name: udemy-studio
     restart: unless-stopped
     # Encoding saturates every core for hours, so the other containers get the CPU first.
@@ -9,6 +9,8 @@ services:
       - "${BIND_IP}:8765:8765"
     environment:
       UDEMY_STUDIO_PUBLIC_HOST: homeserver,studio.kimanlab.online
+      UDEMY_STUDIO_GOOGLE_CLIENT_ID: ${UDEMY_STUDIO_GOOGLE_CLIENT_ID:?}
+      UDEMY_STUDIO_GOOGLE_CLIENT_SECRET: ${UDEMY_STUDIO_GOOGLE_CLIENT_SECRET:?}
     volumes:
       - ./library:/library
       - ./data:/data

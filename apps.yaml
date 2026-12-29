@@ -29,6 +29,7 @@ apps:
   - name: udemy-studio
     data: [data]
     data_files: ["library/*.srt"]
+    env: [UDEMY_STUDIO_GOOGLE_CLIENT_ID, UDEMY_STUDIO_GOOGLE_CLIENT_SECRET]
     backup: pause
     expose:
       hostname: studio.kimanlab.online
