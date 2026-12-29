@@ -5,6 +5,16 @@
     install_recommends: false
   become: true
 
+# UAS made the Realtek enclosure drop off the bus under load, taking the filesystem with it.
+- name: Use the plain USB storage driver for the enclosure
+  ansible.builtin.copy:
+    content: |
+      options usb-storage quirks=0bda:9201:u
+    dest: /etc/modprobe.d/external-drive.conf
+    mode: "0644"
+  become: true
+  notify: Rebuild the initramfs
+
 - name: Create the parent directory of the external drives
   ansible.builtin.file:
     path: /srv/drives

@@ -72,6 +72,7 @@ Public key của `RELEASE_AGE_KEY` (đưa vào `.sops.yaml` của repo app): `ag
 - Homepage không có đăng nhập riêng nên không mở cổng, chỉ vào qua `home.kimanlab.online`. Nó đọc Docker qua `docker-proxy`, proxy chỉ nhận kết nối từ container `homepage` và chỉ cho liệt kê container và đọc số liệu CPU, RAM, mạng. Proxy chạy quyền root vì chỉ root và nhóm docker mở được socket của Docker.
 - FileBrowser chỉ vào qua `files.kimanlab.online`. Nó tin email trong header của Cloudflare như Dozzle, nên không mở cổng nào. Email nào được Cloudflare cho vào đều đọc, ghi và xoá được mọi file trên ổ rời.
 - Ổ cứng rời (NTFS) tự mount vào `/srv/drives/hdd` khi cắm, và **không được backup**. Trước khi rút phải chạy `sudo systemctl stop srv-drives-hdd.mount`. Rút ngang thì ổ bị đánh dấu dirty và không tự mount lại; chạy `chkdsk /f` trên Windows, hoặc `sudo ntfsfix -d` nếu chấp nhận rủi ro.
+- Hộp ổ cứng rời (Realtek `0bda:9201`) bị rớt kết nối khi chạy UAS, nên `/etc/modprobe.d/external-drive.conf` ép dùng `usb-storage`. Nếu vẫn rớt thì đổi cáp hoặc hộp.
 - Cấu hình Homepage nằm ở `apps/homepage/config/`. Sửa file nào thì deploy tạo lại container Homepage.
 - `make check` chỉ cho thấy thay đổi file, không báo trước container bị tạo lại.
 - Route của tunnel không xoá được bằng OpenTofu.

@@ -3,3 +3,9 @@
   ansible.builtin.systemd_service:
     daemon_reload: true
   become: true
+
+# The USB storage drivers load from the initramfs, before /etc/modprobe.d of the root filesystem is read.
+- name: Rebuild the initramfs
+  ansible.builtin.command: update-initramfs -u
+  become: true
+  changed_when: true
