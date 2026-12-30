@@ -1,6 +1,6 @@
 services:
   udemy-studio:
-    image: ghcr.io/vukiman1/udemy-studio:sha-2925dcd
+    image: ghcr.io/vukiman1/udemy-studio:sha-6e3f170
     container_name: udemy-studio
     restart: unless-stopped
     # Encoding saturates every core for hours, so the other containers get the CPU first.
