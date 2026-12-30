@@ -6,7 +6,7 @@ from pathlib import Path, PurePosixPath
 import yaml
 
 APP_KEYS = frozenset({"name", "data", "data_files", "backup", "env", "expose", "release", "databases"})
-EXPOSE_KEYS = frozenset({"hostname", "service", "access", "private_path"})
+EXPOSE_KEYS = frozenset({"hostname", "service", "access", "private_path", "open_paths"})
 RELEASE_KEYS = frozenset({"repository", "branch", "image", "compose", "env", "env_example", "hook", "notify", "files"})
 RELEASE_REQUIRED = ("repository", "branch", "image", "compose", "env")
 RELEASE_PATHS = ("compose", "env", "env_example", "hook", "notify")
@@ -23,6 +23,7 @@ REPOSITORY = re.compile(r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
 BRANCH = re.compile(r"^[A-Za-z0-9._/-]+$")
 IMAGE = re.compile(r"^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+(:[A-Za-z0-9._-]{1,128})?$")
 PRIVATE_PATH = re.compile(r"^(/[a-z0-9_-]+)+$")
+OPEN_PATH = re.compile(r"^(/[a-z0-9_.-]+){2,}$")
 SERVICE_ADDRESS = re.compile(r"^[a-z0-9][a-z0-9_.-]*:[0-9]{1,5}$")
 
 
@@ -80,6 +81,12 @@ def validate_expose(app: str, expose: object, services: dict | None) -> list:
             errors.append(f"{app}: private_path must look like /admin, got {path!r}")
         if expose.get("access") != "public":
             errors.append(f"{app}: private_path only applies to an app with access: public")
+    if "open_paths" in expose:
+        paths = expose["open_paths"]
+        if not is_string_list(paths) or not all(OPEN_PATH.fullmatch(path) for path in paths):
+            errors.append(f"{app}: open_paths must list paths at least two levels deep, like /api/hook, got {paths!r}")
+        if expose.get("access") == "public":
+            errors.append(f"{app}: open_paths only applies to an app with access: private")
     hostname = expose.get("hostname")
     if not isinstance(hostname, str) or not HOSTNAME.match(hostname):
         errors.append(f"{app}: hostname must be a lowercase DNS name, got {hostname!r}")
