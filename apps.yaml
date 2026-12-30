@@ -43,7 +43,7 @@ apps:
       service: udemy-studio:8765
       access: private
       # Machines helping with compression cannot sign in; the app checks their worker token on these paths.
-      open_paths: [/api/compression/claims, /api/compression/worker.sh]
+      open_paths: [/api/compression/claims, /api/compression/worker.sh, /api/compression/worker.ps1]
 
   - name: tuvimienphi
     databases:
