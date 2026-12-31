@@ -23,7 +23,7 @@ REPOSITORY = re.compile(r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
 BRANCH = re.compile(r"^[A-Za-z0-9._/-]+$")
 IMAGE = re.compile(r"^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+(:[A-Za-z0-9._-]{1,128})?$")
 PRIVATE_PATH = re.compile(r"^(/[a-z0-9_-]+)+$")
-OPEN_PATH = re.compile(r"^(/[a-z0-9_.-]+){2,}$")
+OPEN_PATH = re.compile(r"^(/join|/new|(/[a-z0-9_.-]+){2,})$")
 SERVICE_ADDRESS = re.compile(r"^[a-z0-9][a-z0-9_.-]*:[0-9]{1,5}$")
 
 
@@ -84,7 +84,7 @@ def validate_expose(app: str, expose: object, services: dict | None) -> list:
     if "open_paths" in expose:
         paths = expose["open_paths"]
         if not is_string_list(paths) or not all(OPEN_PATH.fullmatch(path) for path in paths):
-            errors.append(f"{app}: open_paths must list paths at least two levels deep, like /api/hook, got {paths!r}")
+            errors.append(f"{app}: open_paths must list paths at least two levels deep, like /api/hook, or be /join or /new, got {paths!r}")
         if expose.get("access") == "public":
             errors.append(f"{app}: open_paths only applies to an app with access: private")
     hostname = expose.get("hostname")
