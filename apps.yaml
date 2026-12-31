@@ -42,7 +42,7 @@ apps:
       hostname: studio.kimanlab.online
       service: udemy-studio:8765
       access: private
-      # Machines helping with compression cannot sign in: /join, /new and the scripts hold no secret, the rest needs a token the owner approved.
+      # Helping machines cannot sign in: /join, /new and the scripts hold no secret, the rest needs an approved token.
       open_paths: [/join, /new, /api/compression/claims, /api/compression/session, /api/compression/worker.sh, /api/compression/worker.ps1]
 
   - name: tuvimienphi
