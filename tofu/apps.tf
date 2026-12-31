@@ -46,10 +46,10 @@ resource "terraform_data" "apps_guard" {
     precondition {
       condition = alltrue([
         for expose in values(local.exposed) :
-        try(expose.access, "private") == "private" && try(alltrue([for path in expose.open_paths : can(regex("^(/[a-z0-9_.-]+){2,}$", path))]), false)
+        try(expose.access, "private") == "private" && try(alltrue([for path in expose.open_paths : can(regex("^(/join|/new|(/[a-z0-9_.-]+){2,})$", path))]), false)
         if contains(keys(expose), "open_paths")
       ])
-      error_message = "apps.yaml open_paths must list paths at least two levels deep, like /api/hook, and only applies to a private app."
+      error_message = "apps.yaml open_paths must list paths at least two levels deep, like /api/hook, or be /join or /new, and only applies to a private app."
     }
     precondition {
       condition     = alltrue([for expose in values(local.exposed) : expose.hostname != local.site_hostname])
