@@ -20,6 +20,13 @@
         siteMonitor: http://dinner-planner:3001/api/health
         server: local
         container: dinner-planner-dinner-planner-1
+    - Trip Planner:
+        icon: mdi-map-#0f6068
+        href: https://trip.kimanlab.online
+        description: Trips, activities and budgets
+        siteMonitor: http://trip-planner:3010/api/health
+        server: local
+        container: trip-planner-trip-planner-1
     - Verification Mailbox:
         icon: mdi-email-check-#38bdf8
         href: https://mail-api.kimandev.site/dashboard
